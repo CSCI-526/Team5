@@ -10,7 +10,7 @@ namespace Team5.Rebuild.Presentation.LegacyUI
     // Old HealthBar palette and left-aligned fill, adapted to an overlay for the 3D scene.
     public sealed class LegacyHealthBars : MonoBehaviour
     {
-        private sealed class Bar { public RectTransform Root; public Image Fill; public TMP_Text PulseLabel; public float Width, Height, Inset; }
+        private sealed class Bar { public RectTransform Root; public Image Fill; public TMP_Text PulseLabel, PlusLeft, PlusRight; public float Width, Height, Inset; }
         // Paint Squad pills: dark ink track, green to red fill.
         private static readonly Color backgroundColor = new Color(0.165f, 0.176f, 0.227f, 0.9f);
         private static readonly Color fullColor = LegacyUiKit.Green;
@@ -20,23 +20,35 @@ namespace Team5.Rebuild.Presentation.LegacyUI
         private readonly HashSet<int> damaged = new HashSet<int>();
         private readonly Dictionary<int, float> pulseUntil = new Dictionary<int, float>();
         private readonly Dictionary<int, float> pulsePercent = new Dictionary<int, float>();
+        private sealed class HealFeedback
+        {
+            public float Age, Amount, From, To;
+            public bool Interrupted;
+        }
+        private const float HealDuration = 1.10f;
+        private readonly Dictionary<int, HealFeedback> healing = new Dictionary<int, HealFeedback>();
+        private static readonly Color healGreen = new Color(.34f, 1f, .38f);
+        private double lastSimTime;
         private BattleSimulation simulation;
         private BattleSession session;
         private BattlePresentation presentation;
         public void Bind(BattleSession owner, BattleSimulation next)
         {
-            if (simulation != null) simulation.UnitDamaged -= OnDamaged;
+            if (simulation != null) { simulation.UnitDamaged -= OnDamaged; simulation.UnitHealed -= OnHealed; }
             foreach (Transform child in transform) { child.gameObject.SetActive(false); Destroy(child.gameObject); }
             unitBars.Clear(); towerBars.Clear(); damaged.Clear(); pulseUntil.Clear(); pulsePercent.Clear();
+            healing.Clear();
             session = owner; simulation = next;
+            lastSimTime = simulation != null ? simulation.ElapsedTime : 0;
             presentation = null;
             foreach (var view in Object.FindObjectsByType<BattlePresentation>(FindObjectsSortMode.None))
                 if (view.Session == owner) { presentation = view; break; }
-            if (simulation != null) simulation.UnitDamaged += OnDamaged;
+            if (simulation != null) { simulation.UnitDamaged += OnDamaged; simulation.UnitHealed += OnHealed; }
         }
         private void OnDamaged(DamageEvent value)
         {
             damaged.Add(value.UnitId);
+            if (healing.TryGetValue(value.UnitId, out var effect)) effect.Interrupted = true;
             if (simulation==null) return;
             foreach (var trap in simulation.TacticalTraps)
             {
@@ -51,10 +63,35 @@ namespace Team5.Rebuild.Presentation.LegacyUI
                 break;
             }
         }
+        private void OnHealed(HealEvent value)
+        {
+            if (value.Amount <= 0 || simulation == null) return;
+            foreach (var unit in simulation.Units)
+            {
+                if (unit.Id != value.MemberId || !unit.IsAlive || unit.MaxHp <= 0) continue;
+                var from = Mathf.Clamp01((value.RemainingHp - value.Amount) / unit.MaxHp);
+                var to = Mathf.Clamp01(value.RemainingHp / unit.MaxHp);
+                if (!healing.TryGetValue(unit.Id, out var effect))
+                { effect = new HealFeedback(); healing.Add(unit.Id, effect); }
+                // Merge simultaneous healers rather than overlapping their plus-sign feedback.
+                if (effect.Age < .08f && effect.Amount > 0 && !effect.Interrupted)
+                { from = Mathf.Min(from, effect.From); effect.Amount += value.Amount; }
+                else effect.Amount = value.Amount;
+                effect.From = from;
+                effect.To = to;
+                effect.Age = 0;
+                effect.Interrupted = false;
+                break;
+            }
+        }
         private void LateUpdate()
         {
             var camera = Camera.main;
             if (simulation == null || camera == null) return;
+            var now = simulation.ElapsedTime;
+            var speed = session != null ? session.EffectivePlaybackSpeed : 1f;
+            var delta = Mathf.Max(0, (float)(now - lastSimTime)) / Mathf.Max(1f, speed);
+            lastSimTime = now;
             foreach (var unit in simulation.Units)
             {
                 if (!unitBars.TryGetValue(unit.Id, out var bar))
@@ -63,7 +100,18 @@ namespace Team5.Rebuild.Presentation.LegacyUI
                 Transform model = null;
                 if (presentation != null && presentation.TryGetView(unit.Id, out var view)) model = view.transform;
                 var pulse=pulseUntil.TryGetValue(unit.Id,out var end) && end>Time.unscaledTime;
-                Present(bar, position, unit.Hp / unit.MaxHp, pulse || unit.IsAlive && (damaged.Contains(unit.Id) || unit.Hp < unit.MaxHp), camera, model);
+                var fraction = unit.Hp / unit.MaxHp;
+                var healed = healing.TryGetValue(unit.Id, out var effect) && effect.Amount > 0 &&
+                    unit.IsAlive && simulation.Outcome == BattleOutcome.Running;
+                if (healed)
+                {
+                    effect.Age += delta;
+                    healed = effect.Age < HealDuration;
+                    if (healed && !effect.Interrupted)
+                        fraction = Mathf.Min(fraction, Mathf.Lerp(effect.From, effect.To, Mathf.SmoothStep(0, 1, effect.Age / .32f)));
+                }
+                if (!healed && effect != null) healing.Remove(unit.Id);
+                Present(bar, position, fraction, pulse || unit.IsAlive && (healed || damaged.Contains(unit.Id) || unit.Hp < unit.MaxHp), camera, model);
                 if(pulse)
                 {
                     if(bar.PulseLabel==null)
@@ -86,6 +134,8 @@ namespace Team5.Rebuild.Presentation.LegacyUI
                     if(bar.PulseLabel!=null)bar.PulseLabel.gameObject.SetActive(false);
                     bar.Root.localScale=Vector3.one;
                 }
+                if (healed) ShowHealing(bar, effect, pulse);
+                else HideHealing(bar);
             }
             for (var i = 0; i < simulation.Towers.Count; i++)
             {
@@ -94,6 +144,40 @@ namespace Team5.Rebuild.Presentation.LegacyUI
                 { bar = Create("Tower HP " + tower.Id, 28, 3.5f, 0.6f); towerBars.Add(tower.Id, bar); }
                 Present(bar, tower.Position + Vector3.up * 1.5f, tower.Hp / tower.Definition.MaxHp, tower.IsAlive, camera, session.Towers[i].transform);
             }
+        }
+        private static TMP_Text HealText(Bar bar, string name, float size)
+        {
+            var label = LegacyUiKit.CreateText(bar.Root, name, "", Vector2.zero,
+                new Vector2(35, 13), size, healGreen, FontStyles.Bold);
+            label.outlineWidth = .24f;
+            label.outlineColor = new Color32(12, 51, 19, 255);
+            return label;
+        }
+        private static void ShowHealing(Bar bar, HealFeedback effect, bool pulseDamage)
+        {
+            if (bar.PlusLeft == null)
+            {
+                bar.PlusLeft = HealText(bar, "Healing plus left", 7f);
+                bar.PlusRight = HealText(bar, "Healing plus right", 6f);
+                bar.PlusLeft.text = bar.PlusRight.text = "+";
+            }
+            var t = Mathf.Clamp01(effect.Age / HealDuration);
+            var alpha = 1f - Mathf.SmoothStep(.62f, 1f, t);
+            var color = new Color(healGreen.r, healGreen.g, healGreen.b, alpha);
+            bar.PlusLeft.gameObject.SetActive(true);
+            bar.PlusRight.gameObject.SetActive(true);
+            bar.PlusLeft.color = color;
+            bar.PlusRight.color = color;
+            bar.PlusLeft.rectTransform.anchoredPosition = new Vector2(-bar.Width * .55f - 3f * t + (pulseDamage ? -6f : 0f), -5f + 12f * t);
+            bar.PlusRight.rectTransform.anchoredPosition = new Vector2(bar.Width * .55f + 3f * t + (pulseDamage ? 6f : 0f), -8f + 12f * t);
+            if (!pulseDamage && !effect.Interrupted)
+                bar.Fill.color = Color.Lerp(bar.Fill.color, healGreen, 1f - Mathf.SmoothStep(.5f, 1f, t));
+        }
+        private static void HideHealing(Bar bar)
+        {
+            if (bar.PlusLeft == null) return;
+            bar.PlusLeft.gameObject.SetActive(false);
+            bar.PlusRight.gameObject.SetActive(false);
         }
         private Bar Create(string name, float width, float height, float inset)
         {
@@ -143,6 +227,6 @@ namespace Team5.Rebuild.Presentation.LegacyUI
             bar.Fill.rectTransform.sizeDelta = new Vector2((bar.Width - bar.Inset * 2) * fraction, bar.Height - bar.Inset * 2);
             bar.Fill.color = Color.Lerp(emptyColor, fullColor, fraction);
         }
-        private void OnDisable() { if (simulation != null) simulation.UnitDamaged -= OnDamaged; }
+        private void OnDisable() { if (simulation != null) { simulation.UnitDamaged -= OnDamaged; simulation.UnitHealed -= OnHealed; } }
     }
 }

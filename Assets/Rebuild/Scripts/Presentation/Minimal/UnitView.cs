@@ -94,13 +94,9 @@ namespace Team5.Rebuild.Presentation
                 levelBadge.anchoredPosition = local;
         }
 
-        // Animated healing range components
+        // Quiet range indicator only. Actual healing bursts are event-driven in HealingCombatEffects.
         private LineRenderer healPerimeterRing;
-        private LineRenderer healWaveRing;
         private Material healPerimeterMat;
-        private Material healWaveMat;
-        private float healWavePhase;
-        private float healBurstBoost;
 
         public int UnitId => state?.Id ?? 0;
         public UnitState State => state;
@@ -131,49 +127,37 @@ namespace Team5.Rebuild.Presentation
             sampleInterval = Time.fixedDeltaTime;
             transform.position = currentPosition;
             ApplyAppearance(unit.Role);
-            ConfigureHealingRangeAnimation(unit.Role == UnitRole.Heal);
-        }
-
-        public void TriggerHealBurst()
-        {
-            healWavePhase = 0f;
-            healBurstBoost = 1f;
+            ConfigureHealingRange(unit.Role == UnitRole.Heal);
         }
 
         public void SetFormationDisplaySpacing(float spacing)
         {
             if (healPerimeterRing != null) healPerimeterRing.transform.localScale = Vector3.one * spacing;
-            if (healWaveRing != null) healWaveRing.transform.localScale = Vector3.one * spacing;
         }
 
-        private void ConfigureHealingRangeAnimation(bool isHealer)
+        private void ConfigureHealingRange(bool isHealer)
         {
             if (!isHealer)
             {
                 if (healPerimeterRing != null) healPerimeterRing.gameObject.SetActive(false);
-                if (healWaveRing != null) healWaveRing.gameObject.SetActive(false);
                 return;
             }
 
             if (healPerimeterRing == null)
             {
-                healPerimeterMat = CreateRingMaterial(new Color(0.25f, 0.95f, 0.50f, 0.45f));
-                healWaveMat = CreateRingMaterial(new Color(0.35f, 1.00f, 0.60f, 0.75f));
-
-                healPerimeterRing = CreateRing("Heal Range Perimeter", healPerimeterMat, 0.035f);
-                healWaveRing = CreateRing("Heal Range Ripple", healWaveMat, 0.055f);
+                healPerimeterMat = CreateRingMaterial(new Color(0.20f, 0.92f, 0.35f, 0.45f));
+                healPerimeterRing = CreateRing("Heal Range Perimeter", healPerimeterMat, 0.055f);
                 SetCirclePositions(healPerimeterRing, HealNeighborRadius);
             }
 
             healPerimeterRing.gameObject.SetActive(true);
-            healWaveRing.gameObject.SetActive(true);
         }
 
         private LineRenderer CreateRing(string ringName, Material mat, float width)
         {
             var go = new GameObject(ringName);
             go.transform.SetParent(transform, false);
-            go.transform.localPosition = new Vector3(0f, 0.045f, 0f);
+            go.transform.localPosition = new Vector3(0f, 0.13f, 0f);
             var lr = go.AddComponent<LineRenderer>();
             lr.useWorldSpace = false;
             lr.loop = true;
@@ -209,27 +193,6 @@ namespace Team5.Rebuild.Presentation
             mat.SetOverrideTag("RenderType", "Transparent");
             mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             return mat;
-        }
-
-        private void UpdateHealingRangeAnimation()
-        {
-            if (state == null || !state.IsAlive || state.Role != UnitRole.Heal || healWaveRing == null) return;
-
-            healBurstBoost = Mathf.MoveTowards(healBurstBoost, 0f, Time.deltaTime * 1.5f);
-            healWavePhase = (healWavePhase + Time.deltaTime / SquadCombatRules.HealInterval) % 1f;
-
-            var radius = Mathf.Lerp(0.25f, HealNeighborRadius, healWavePhase);
-            SetCirclePositions(healWaveRing, radius);
-
-            var waveAlpha = Mathf.Lerp(0.75f + 0.25f * healBurstBoost, 0.0f, healWavePhase * healWavePhase);
-            var waveColor = new Color(0.35f, 1.00f, 0.60f, waveAlpha);
-            healWaveMat.SetColor("_BaseColor", waveColor);
-            healWaveMat.color = waveColor;
-
-            var borderPulse = 0.30f + 0.15f * Mathf.Sin(Time.time * 3.5f) + 0.25f * healBurstBoost;
-            var borderColor = new Color(0.25f, 0.95f, 0.50f, Mathf.Clamp01(borderPulse));
-            healPerimeterMat.SetColor("_BaseColor", borderColor);
-            healPerimeterMat.color = borderColor;
         }
 
         public void ApplyAppearance(UnitRole role)
@@ -313,7 +276,6 @@ namespace Team5.Rebuild.Presentation
             if (IsRidingPlatform)
                 AdvancePlatformReposition(Time.unscaledDeltaTime * platform.PlaybackSpeed);
             Present(sampleInterval > 0 ? (float)((Time.timeAsDouble - sampleTime) / sampleInterval) : 1);
-            UpdateHealingRangeAnimation();
             UpdateLevelBadge();
         }
 
@@ -326,7 +288,6 @@ namespace Team5.Rebuild.Presentation
         {
             if (levelBadge != null) Destroy(levelBadge.gameObject);
             if (healPerimeterMat != null) Destroy(healPerimeterMat);
-            if (healWaveMat != null) Destroy(healWaveMat);
         }
     }
 }

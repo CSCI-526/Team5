@@ -32,6 +32,7 @@ namespace Team5.Rebuild.Presentation
         private BattleSimulation simulation;
         private BattleUnitInspection inspection;
         private WallOcclusionView wallOcclusion;
+        private HealingCombatEffects healingEffects;
         private RectTransform levelBadgeLayer;
         private TacticalRoadView tacticalRoad;
         public BattleSession Session => session;
@@ -77,6 +78,9 @@ namespace Team5.Rebuild.Presentation
             if (skillEffects == null) skillEffects = gameObject.AddComponent<LegendarySkillEffects>();
             skillEffects.Bind(session);
             skillEffects.enabled = true;
+            healingEffects = GetComponent<HealingCombatEffects>();
+            if (healingEffects == null) healingEffects = gameObject.AddComponent<HealingCombatEffects>();
+            healingEffects.enabled = true;
             wallOcclusion = GetComponent<WallOcclusionView>();
             if (wallOcclusion == null) wallOcclusion = gameObject.AddComponent<WallOcclusionView>();
             wallOcclusion.Bind(this);
@@ -158,8 +162,8 @@ namespace Team5.Rebuild.Presentation
             simulation.UnitDied += OnUnitEnded;
             simulation.UnitReachedGoal += OnUnitEnded;
             simulation.FormationChanged += OnFormationChanged;
-            simulation.HealerPulsed += OnHealerPulsed;
             foreach (var unit in simulation.Units) if (unit.IsAlive) CreateView(unit);
+            if (healingEffects != null) healingEffects.Bind(this, simulation);
         }
 
         private void OnBattleEnded(BattleEndedEvent result)
@@ -169,6 +173,7 @@ namespace Team5.Rebuild.Presentation
 
         private void Unbind()
         {
+            if (healingEffects != null) healingEffects.Bind(this, null);
             if (simulation == null) return;
             simulation.BattleEnded -= OnBattleEnded;
             simulation.UnitSpawned -= OnSpawned;
@@ -176,14 +181,7 @@ namespace Team5.Rebuild.Presentation
             simulation.UnitDied -= OnUnitEnded;
             simulation.UnitReachedGoal -= OnUnitEnded;
             simulation.FormationChanged -= OnFormationChanged;
-            simulation.HealerPulsed -= OnHealerPulsed;
             simulation = null;
-        }
-
-        private void OnHealerPulsed(int healerId)
-        {
-            if (views.TryGetValue(healerId, out var view) && view != null)
-                view.TriggerHealBurst();
         }
 
         private void OnSpawned(UnitSpawnedEvent value)
