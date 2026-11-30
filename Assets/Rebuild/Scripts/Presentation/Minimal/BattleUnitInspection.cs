@@ -49,11 +49,15 @@ namespace Team5.Rebuild.Presentation
         private void Update()
         {
             if (owner == null || !owner.isActiveAndEnabled || IsInputSuppressed) return;
+            // During the skill lesson close any existing inspection, which otherwise
+            // disables the skill HUD. World left-clicks still allow route correction.
+            var trainingHold = owner.Session.Simulation != null && owner.Session.Simulation.CaptainTrainingAwaitingSkill;
+            if (trainingHold && (selected != null || squadSelected || owner.Session.IsUnitInspectionActive)) CloseImmediately();
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) CloseInspection();
             var mouse = Mouse.current;
             if (mouse == null) return;
             var move = mouse.leftButton.wasPressedThisFrame;
-            var inspect = mouse.rightButton.wasPressedThisFrame;
+            var inspect = !trainingHold && mouse.rightButton.wasPressedThisFrame;
             if (!move && !inspect) return;
             var point = mouse.position.ReadValue();
             if (PointerOverUI(point)) return;

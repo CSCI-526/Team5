@@ -18,9 +18,9 @@
           "x": 13,
           "z": 2,
           "shape": "Circle",
-          "range": 8.0,
-          "damage": 5.0,
-          "interval": 1.1,
+          "range": 5.0,
+          "damage": 1.1,
+          "interval": 1.8,
           "hp": 9
         }
       ],

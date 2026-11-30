@@ -156,7 +156,7 @@ namespace Team5.Rebuild.Presentation
                 modelRoot.localPosition = modelPosition;
                 return;
             }
-            var paused = current.IsPaused || current.Outcome != BattleOutcome.Running || !session.isActiveAndEnabled;
+            var paused = current.IsBattleClockStopped || current.Outcome != BattleOutcome.Running || !session.isActiveAndEnabled;
             if (paused)
             {
                 moving = false;

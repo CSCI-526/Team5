@@ -530,11 +530,9 @@ namespace Team5.Rebuild.Presentation.LegacyUI
                 if (!BattleHotkeys.PointerOn(rect, mouse))
                     continue;
 
-                string description =
-                    LegendarySkillRules.Description(
-                        icon.Role,
-                        icon.Level
-                    );
+                string description = simulation != null && simulation.IsCaptainTraining && icon.Role == UnitRole.Captain
+                    ? $"Call in an Attack unit for this tutorial. It attacks towers automatically. Cooldown {LegendarySkillRules.CaptainCooldown:0}s. Later levels summon a random ally."
+                    : LegendarySkillRules.Description(icon.Role, icon.Level);
 
                 ShowTooltip(icon, description);
                 break;

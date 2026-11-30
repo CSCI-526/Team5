@@ -110,7 +110,7 @@ namespace Team5.Rebuild.Presentation
         {
             if (view == null || view.State == null || session == null || characterAnimator == null || modelRoot == null) return;
             var simulation = session.Simulation;
-            var paused = simulation == null || simulation.IsPaused || simulation.Outcome != BattleOutcome.Running || !session.isActiveAndEnabled;
+            var paused = simulation == null || simulation.IsBattleClockStopped || simulation.Outcome != BattleOutcome.Running || !session.isActiveAndEnabled;
             if (paused)
             {
                 moving = false;

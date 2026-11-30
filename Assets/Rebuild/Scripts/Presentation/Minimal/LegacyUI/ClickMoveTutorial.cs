@@ -70,11 +70,13 @@ namespace Team5.Rebuild.Presentation.LegacyUI
             Build();
             var cells = session.Route.Cells;
             worldTarget = cells[Mathf.Min(cells.Count - 1, 5)].TopCenter;
-            Show(1, "CLICK TO MOVE", simulation.IsCaptainTraining ? "Click the road ahead. The Captain needs Call Backup to survive. Space pauses." : "Click the road ahead. Press Space or click Pause to pause/resume.", true);
+            Show(1, "CLICK TO MOVE", simulation.IsCaptainTraining ? "Click the road ahead to move the Captain. Space pauses." : "Click the road ahead. Press Space or click Pause to pause/resume.", true);
+            if (simulation.IsCaptainTraining) nextButton.gameObject.SetActive(false);
             var moved = false;
-            while (Running && !moved && !next)
+            while (Running && !moved && (!next || simulation.IsCaptainTraining))
             {
-                moved = simulation.IsSquadMoving || Vector3.Distance(simulation.SquadDestination, cells[0].TopCenter) > 1.1f;
+                moved = simulation.IsSquadMoving || simulation.CaptainTrainingAwaitingSkill ||
+                    Vector3.Distance(simulation.SquadDestination, cells[0].TopCenter) > 1.1f;
                 yield return null;
             }
             if (!Running || (next && !simulation.IsCaptainTraining)) { Finish(); yield break; }
@@ -83,33 +85,44 @@ namespace Team5.Rebuild.Presentation.LegacyUI
             worldTarget = session.Towers.Count > 0 ? session.Towers[0].transform.position :
                 cells[Mathf.Min(cells.Count - 1, 8)].TopCenter;
             if (simulation.IsCaptainTraining)
-                Show(2, "DANGEROUS TOWER", "This tower covers the road. Call Backup before the Captain takes too many hits.", true);
-            else Show(2, "DODGE ENEMIES", "Steer around towers and traps. Skills use the numbered keys shown on their icons.", true);
-            yield return WaitForNextOrSeconds(simulation.IsCaptainTraining ? .65f : 3.5f);
-            if (!Running) { Finish(); yield break; }
+            {
+                // Veterans who summoned before this point need neither the warning nor a second cast.
+                if (simulation.CaptainTrainingRequired && !simulation.CaptainTrainingAwaitingSkill)
+                {
+                    Show(2, "ENEMY TOWER", "The blue area shows its attack range. Your Captain needs an attacker. Move ahead to learn Call Backup.", true);
+                    nextButton.gameObject.SetActive(false);
+                    while (Running && simulation.CaptainTrainingRequired && !simulation.CaptainTrainingAwaitingSkill)
+                        yield return null;
+                    if (!Running) { Finish(); yield break; }
+                }
+            }
+            else
+            {
+                Show(2, "DODGE ENEMIES", "Steer around towers and traps. Skills use the numbered keys shown on their icons.", true);
+                yield return WaitForNextOrSeconds(3.5f);
+                if (!Running) { Finish(); yield break; }
+            }
 
             // Skills are built in the HUD Update, not necessarily before the tutorial.
             Button button = null;
             var findUntil = Time.unscaledTime + 2f;
-            while (Running && button == null)
+            while (Running && button == null && (!simulation.IsCaptainTraining || simulation.CaptainTrainingRequired))
             {
                 button = FindCaptainButton();
                 if (button != null || !HasCaptain() || Time.unscaledTime >= findUntil) break;
                 yield return null;
             }
+            if (!Running) { Finish(); yield break; }
             if (simulation.IsCaptainTraining)
             {
-                // A successful early hotkey cast also satisfies the lesson. The actual
-                // gate lives in the simulation, so skipping UI never bypasses it.
                 if (simulation.CaptainTrainingRequired)
                 {
                     uiTarget = button != null ? (RectTransform)button.transform : null;
                     var panel = button != null ? button.GetComponentInParent<LegendarySkillPanel>() : null;
                     var key = panel != null ? panel.HotkeyForRole(UnitRole.Captain) : "1";
-                    Show(3, "CALL BACKUP BEFORE YOU DIE!", $"Press {key} or click Captain's skill. The training tower is lethal; backup also strikes it.", false);
+                    Show(3, "CAPTAIN: CALL BACKUP", $"Press {key} or click the highlighted skill to summon an Attack unit. It attacks towers automatically.", false);
                     nextButton.gameObject.SetActive(false);
                     while (Running && simulation.CaptainTrainingRequired && HasCaptain()) yield return null;
-                    nextButton.gameObject.SetActive(true);
                     if (!Running) { Finish(); yield break; }
                 }
             }
@@ -132,7 +145,7 @@ namespace Team5.Rebuild.Presentation.LegacyUI
             next = false;
 
             worldTarget = cells[cells.Count - 1].TopCenter;
-            Show(4, "REACH THE GOAL", simulation.IsCaptainTraining ? "Tower down! Lead Captain and backup into EXIT for 2 seconds." : "Keep the squad inside EXIT for 2 seconds. You can keep moving inside.", true);
+            Show(4, "REACH THE GOAL", simulation.IsCaptainTraining ? "Backup called! Your attacker fights towers in range. Move all surviving units into EXIT for 2 seconds." : "Keep the squad inside EXIT for 2 seconds. You can keep moving inside.", true);
             yield return WaitForNextOrSeconds(3f);
             if (Running) TutorialAnalytics.Complete();
             Finish();
@@ -324,7 +337,7 @@ namespace Team5.Rebuild.Presentation.LegacyUI
             PlaceShade(frame[3], max.x,min.y,max.x+edge,max.y);
             var panel = button.GetComponentInParent<LegendarySkillPanel>();
             var key = panel != null ? panel.HotkeyForRole(UnitRole.Captain) : "1";
-            focusLabel.text = simulation.IsPaused ? "SPACE TO RESUME\nTHEN USE CALL BACKUP" : "CALL BACKUP\nCLICK OR PRESS " + key;
+            focusLabel.text = simulation.IsPaused ? "SPACE TO UNPAUSE\nTHEN USE CALL BACKUP" : "BATTLE ON HOLD\nCLICK OR PRESS " + key;
             var center = (min+max)*.5f;
             var labelX = center.x < bounds.center.x ? max.x+146f : min.x-146f;
             focusLabel.rectTransform.anchoredPosition = new Vector2(Mathf.Clamp(labelX,bounds.xMin+138,bounds.xMax-138),
@@ -348,7 +361,7 @@ namespace Team5.Rebuild.Presentation.LegacyUI
         }
         public void Continue()
         {
-            if (CurrentStep == 3 && simulation != null && simulation.CaptainTrainingRequired) return;
+            if (simulation != null && simulation.CaptainTrainingRequired) return;
             next = true;
         }
         public void Skip()

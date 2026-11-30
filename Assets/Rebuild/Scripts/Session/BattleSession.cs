@@ -134,7 +134,8 @@ namespace Team5.Rebuild.Session
         public float LevelTimeMultiplier => levelTimeMultiplier;
         public const float InspectionTimeMultiplier = 0.1f;
         public bool IsUnitInspectionActive { get; private set; }
-        public float EffectivePlaybackSpeed => BaseTimeMultiplier * levelTimeMultiplier * (IsUnitInspectionActive ? InspectionTimeMultiplier : PlaybackSpeed);
+        public float EffectivePlaybackSpeed => Simulation != null && Simulation.CaptainTrainingAwaitingSkill ? 0f :
+            BaseTimeMultiplier * levelTimeMultiplier * (IsUnitInspectionActive ? InspectionTimeMultiplier : PlaybackSpeed);
         public void SetUnitInspectionActive(bool active) => IsUnitInspectionActive = active;
         // Presentation can subscribe before the first tick, and resubscribe after a restart.
         public event Action<BattleSimulation> SimulationCreated;
@@ -191,7 +192,7 @@ namespace Team5.Rebuild.Session
             if (!float.IsFinite(fixedDeltaTime) || fixedDeltaTime <= 0) throw new ArgumentOutOfRangeException(nameof(fixedDeltaTime));
             var ticks = IsUnitInspectionActive ? 1 : PlaybackSpeed;
             var step = fixedDeltaTime * BaseTimeMultiplier * levelTimeMultiplier * (IsUnitInspectionActive ? InspectionTimeMultiplier : 1f);
-            for (var i = 0; i < ticks && Simulation != null && Simulation.Outcome == BattleOutcome.Running && !Simulation.IsPaused; i++)
+            for (var i = 0; i < ticks && Simulation != null && Simulation.Outcome == BattleOutcome.Running && !Simulation.IsBattleClockStopped; i++)
                 Advance(step);
         }
 
@@ -341,11 +342,11 @@ namespace Team5.Rebuild.Session
             SimulationCreated?.Invoke(Simulation);
         }
 
-        // All seven short stages use a 120-second real-play cap, excluding pauses.
+        // All seven short stages use a 120-second real-play cap, excluding pauses and teaching holds.
         private void Update()
         {
             if (BattleSceneFlow.IsTestRun || Simulation == null ||
-                Simulation.Outcome != BattleOutcome.Running || Simulation.IsPaused) return;
+                Simulation.Outcome != BattleOutcome.Running || Simulation.IsBattleClockStopped) return;
             activeBattleRealSeconds += Time.unscaledDeltaTime;
             if (activeBattleRealSeconds >= 120f) Simulation.ForceTimeLimitDefeat();
         }

@@ -160,7 +160,7 @@ namespace Team5.Rebuild.Presentation
         {
             if (!initialized || view == null || view.State == null || session == null) return;
             var simulation = session.Simulation;
-            var paused = simulation == null || simulation.IsPaused || simulation.Outcome != BattleOutcome.Running || !session.isActiveAndEnabled;
+            var paused = simulation == null || simulation.IsBattleClockStopped || simulation.Outcome != BattleOutcome.Running || !session.isActiveAndEnabled;
             var direction = Vector3.zero;
             if (simulation != null && simulation.ElapsedTime != sampledTime)
             {

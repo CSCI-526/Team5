@@ -18,9 +18,13 @@ namespace Team5.Rebuild.Simulation
         private double healTimer;
         private float goalHoldElapsed;
         private bool campaignTankPressure;
-        private bool captainTraining, captainTrainingSkillUsed;
+        private bool captainTraining, captainTrainingSkillUsed, captainTrainingHold;
+        private const float CaptainTrainingPromptDistance = 1.25f;
         public bool CaptainTrainingRequired => captainTraining && !captainTrainingSkillUsed;
         public bool IsCaptainTraining => captainTraining;
+        // This is a teaching hold, not a player pause: real skill input remains enabled.
+        public bool CaptainTrainingAwaitingSkill => CaptainTrainingRequired && captainTrainingHold && Outcome == BattleOutcome.Running;
+        public bool IsBattleClockStopped => IsPaused || CaptainTrainingAwaitingSkill;
         public void EnableCaptainTraining()
         {
             if (stepping || SpawnedCount != 0 || Objective != BattleObjective.ReachGoal || continuous == null)
@@ -166,6 +170,7 @@ namespace Team5.Rebuild.Simulation
             copy.extraMemberSequence = extraMemberSequence;
             copy.campaignTankPressure = campaignTankPressure;
             copy.captainTraining = captainTraining; copy.captainTrainingSkillUsed = captainTrainingSkillUsed;
+            copy.captainTrainingHold = captainTrainingHold;
             foreach (var trap in tacticalTraps) copy.tacticalTraps.Add(trap.Copy());
             copy.Outcome = Outcome; copy.IsPaused = IsPaused;
             copy.SpawnedCount = SpawnedCount; copy.KilledCount = KilledCount; copy.ReachedGoalCount = ReachedGoalCount;
@@ -223,25 +228,12 @@ namespace Team5.Rebuild.Simulation
             switch (caster.Role)
             {
                 case UnitRole.Captain:
-                    // A RANDOM ordinary role at the campaign's currently unlocked summoning tier.
-                    // Roll only after checking capacity; failed casts must not advance RNG or spend cooldown.
+                    // Training teaches one predictable offensive reinforcement. The normal campaign
+                    // keeps its random ordinary-role pool and current summoning tier.
                     if (TrySummonCaptainReinforcement(caster.Position)) affected++;
-                    // The first lesson is independent of reinforcement RNG: the call also
-                    // orders a guaranteed strike against the training tower. Later stages
-                    // keep the normal summon-or-strike behavior.
-                    if (CaptainTrainingRequired)
-                    {
-                        var trainingTower = towers.Find(t => t.IsAlive && !t.Definition.IsWall && !t.Definition.IsMinion);
-                        if (trainingTower != null)
-                        {
-                            DamageTower(caster.Id, trainingTower, trainingTower.Hp, AttackDamageType.Normal);
-                            // The training strike also neutralizes that tower's in-flight shots.
-                            if (!trainingTower.IsAlive)
-                                projectiles.RemoveAll(p => p.SourceId == trainingTower.Id && p.TargetKind == ProjectileTargetKind.FormationSlot);
-                            affected++;
-                        }
-                    }
-                    else if (affected == 0)
+                    // Never turn Call Backup into a tower strike in the tutorial, even after
+                    // the first successful cast. The normal campaign keeps its existing fallback.
+                    if (affected == 0 && !captainTraining)
                     {
                         TowerState nearest = null;
                         var best = LegendarySkillRules.CaptainStrikeRange * LegendarySkillRules.CaptainStrikeRange;
@@ -294,7 +286,11 @@ namespace Team5.Rebuild.Simulation
                     break;
             }
             if (affected == 0) return false; // Invalid target does not waste a skill.
-            if (captainTraining && caster.Role == UnitRole.Captain) captainTrainingSkillUsed = true;
+            if (captainTraining && caster.Role == UnitRole.Captain)
+            {
+                captainTrainingSkillUsed = true;
+                captainTrainingHold = false;
+            }
             caster.SkillCooldownRemaining = LegendarySkillRules.Cooldown(caster.Role);
             LegendarySkillUsed?.Invoke(caster.Role, caster.MemberId, caster.Role == UnitRole.Frostweaver ? targetPoint : caster.Position);
             return true;
@@ -341,7 +337,7 @@ namespace Team5.Rebuild.Simulation
         {
             if (!BattleNumbers.Finite(deltaTime) || deltaTime <= 0) throw new ArgumentOutOfRangeException(nameof(deltaTime));
             if (stepping) throw new InvalidOperationException("Simulation.Step cannot be called from an event listener.");
-            if (Outcome != BattleOutcome.Running || IsPaused) return;
+            if (Outcome != BattleOutcome.Running || IsBattleClockStopped) return;
             stepping = true;
             try
             {
@@ -370,6 +366,21 @@ namespace Team5.Rebuild.Simulation
                     }
                 }
                 time += deltaTime;
+                // Give the player a short piece of real movement, then freeze before
+                // the encounter. A successful early cast makes this branch unreachable.
+                if (CaptainTrainingRequired && PendingSpawnCount == 0 && continuous != null &&
+                    !continuous.Reforming && units.Exists(u => u.IsAlive && u.Role == UnitRole.Captain &&
+                        u.RouteProgress >= CaptainTrainingPromptDistance) && HasFreeReinforcementSlot())
+                {
+                    // Only hold where there is a physically available reinforcement slot.
+                    // On the broad tutorial road this happens well before the tower's range.
+                    for (var slot = 0; slot < LegendarySkillRules.CaptainBattlefieldCapacity; slot++)
+                    {
+                        if (units.Exists(u => u.IsAlive && u.SlotId == slot) || !continuous.CanSpawnInSlot(slot)) continue;
+                        captainTrainingHold = true;
+                        break;
+                    }
+                }
                 // Training is about protecting the Captain, not letting another unit
                 // finish after losing him. No such rule applies in later stages.
                 if (captainTraining && PendingSpawnCount == 0 && !units.Exists(u => u.IsAlive && u.Role == UnitRole.Captain))
@@ -437,6 +448,10 @@ namespace Team5.Rebuild.Simulation
         private bool TrySummonCaptainReinforcement(Vector3 near)
         {
             if (!HasFreeReinforcementSlot()) return false;
+            // Use the real spawn/formation pipeline and normal Attack stats, without
+            // rolling role or rarity in training. Every tutorial cast is predictable.
+            if (captainTraining)
+                return TrySpawnExtra(SquadCombatRules.Create(UnitRole.Attack, UnitRarity.Common, definition.SummonTier), near);
             // A geometrically blocked summon must not consume a random roll.
             var randomState = UnityEngine.Random.state;
             if (TrySpawnExtra(RollCaptainReinforcement(), near)) return true;
