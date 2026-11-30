@@ -77,6 +77,8 @@ namespace Team5.Rebuild.Session
         private int nextBattleLevelNumber = 1;
         private int highestClearedLevel = 0;
         private int failedAttempts;
+        // Attempts belong to one stage, not to the entire campaign.
+        private int attemptLevelNumber = 1;
         private bool settled;
         private bool livesExhausted;
         private CampaignWallet wallet;
@@ -103,7 +105,16 @@ namespace Team5.Rebuild.Session
         public static int CompletedLevelNumber { get; private set; }
         public static bool IsRunActive => current != null;
         public static int NextBattleLevelNumber => current != null ? current.nextBattleLevelNumber : 1;
-        public static int CurrentLevelLivesRemaining => System.Math.Max(0, BattleSession.DefaultLivesPerLevel - (current != null ? current.failedAttempts : 0));
+        public static int CurrentLevelLivesRemaining => System.Math.Max(0, BattleSession.DefaultLivesPerLevel -
+            (current != null && current.attemptLevelNumber == current.nextBattleLevelNumber ? current.failedAttempts : 0));
+
+        private void EnterAttemptLevel(int level)
+        {
+            if (attemptLevelNumber == level) return; // A retry or preview must not refund lives.
+            attemptLevelNumber = level;
+            failedAttempts = 0;
+            livesExhausted = false;
+        }
         // Raised after BeginRun queues the first scene, and once per settled non-test attempt with its final state.
         public static event System.Action RunStarted;
         public static event System.Action<BattleOutcome, int> LevelSettled;
@@ -156,7 +167,7 @@ namespace Team5.Rebuild.Session
 
         private static void EnsureLevelFlow(Scene scene, LoadSceneMode mode)
         {
-            if (IsPreviewScene(scene)) return;
+            if (mode != LoadSceneMode.Single || IsPreviewScene(scene)) return;
             if ((!IsCampaignScene(scene.path) && scene.path != TestLevelScene) || current != null) return;
             GetOrCreate().OnSceneLoaded(scene, mode);
         }
@@ -175,6 +186,7 @@ namespace Team5.Rebuild.Session
             flow.deployment = null;
             flow.nextBattleLevelNumber = 1;
             flow.highestClearedLevel = 0;
+            flow.attemptLevelNumber = 1;
             flow.failedAttempts = 0;
             flow.livesExhausted = false;
             LastRewardGold = 0;
@@ -265,7 +277,7 @@ namespace Team5.Rebuild.Session
 
         private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
-            if (IsPreviewScene(scene)) return;
+            if (mode != LoadSceneMode.Single || IsPreviewScene(scene)) return;
             loading = false;
             Unbind();
             if (testRun)
@@ -287,6 +299,7 @@ namespace Team5.Rebuild.Session
             if (session == null) { Debug.LogError("Battle Scene Flow cannot find BattleSession.", this); return; }
 
             nextBattleLevelNumber = session.DisplayedLevelNumber;
+            if (!testRun) EnterAttemptLevel(nextBattleLevelNumber);
             settled = false;
             session.RestoreFailedAttempts(failedAttempts);
 
@@ -358,14 +371,15 @@ namespace Team5.Rebuild.Session
                 highestClearedLevel = Mathf.Max(highestClearedLevel, CompletedLevelNumber);
                 if (claimCards != null) claimCards.SetStageProgress(highestClearedLevel);
 
-                failedAttempts = 0;
                 var nextLevel = CompletedLevelNumber + 1;
                 if (CompletedLevelNumber >= battleScenes.Length || !Application.CanStreamedLevelBeLoaded(SceneForLevel(nextLevel)))
                 {
+                    failedAttempts = 0; // Preserve the completed-run reset.
                     QueueScene(EndScene);
                     return;
                 }
                 nextBattleLevelNumber = nextLevel;
+                EnterAttemptLevel(nextLevel);
             }
             else
             {

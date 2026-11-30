@@ -1,6 +1,8 @@
 using System.Collections;
 using System.Collections.Generic;
 using Team5.Rebuild.Session;
+using Team5.Rebuild.Simulation;
+using Team5.Rebuild.World;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -31,6 +33,7 @@ namespace Team5.Rebuild.Presentation.LegacyUI
         private TMP_Text facts;
         private Button startButton;
         private RenderTexture texture;
+        private Texture2D fallbackTexture;
         private Camera previewCamera;
         private NextMapData data;
         private bool closed, loadRunning = true, finishing, ended, neutralized;
@@ -157,12 +160,17 @@ namespace Team5.Rebuild.Presentation.LegacyUI
             if (closed) { loadRunning = false; yield return Finish(); yield break; }
             var prepared = false;
             try { prepared = PrepareMap(); }
-            catch (System.Exception error) { Debug.LogException(error, this); }
+            catch (System.Exception error) { Debug.LogWarning("Scene-art preview failed for " + path + ": " + error, this); }
+            if (!prepared)
+            {
+                try { prepared = PrepareFallback(); }
+                catch (System.Exception error) { Debug.LogException(error, this); }
+            }
             if (!prepared) { loadRunning = false; status.text = "Map preview unavailable"; yield break; }
             yield return null; // Let the camera render once before displaying its texture.
             loadRunning = false;
             if (closed) { yield return Finish(); yield break; }
-            image.texture = texture;
+            image.texture = fallbackTexture != null ? (Texture)fallbackTexture : texture;
             image.enabled = true;
             status.gameObject.SetActive(false);
             overlayRoot.gameObject.SetActive(true);
@@ -171,17 +179,27 @@ namespace Team5.Rebuild.Presentation.LegacyUI
 
         private bool PrepareMap()
         {
+            data = NextMapData.Capture(scene);
+            if (!data.HasMap) { Debug.LogWarning("Preview has no logical grid or route: " + path, this); return false; }
             var tactical = false;
             foreach (var sceneRoot in scene.GetRootGameObjects())
             {
                 var battle = sceneRoot.GetComponentInChildren<BattleSession>(true);
                 if (battle == null) continue;
                 tactical = battle.UsesTacticalRoad;
-                TacticalRoadView.Create(battle, sceneRoot.transform, PreviewLayer);
+                try
+                {
+                    var road = TacticalRoadView.Create(battle, sceneRoot.transform, PreviewLayer);
+                    if (tactical && (road == null || road.GetComponent<MeshRenderer>() == null)) return false;
+                }
+                catch (System.Exception error)
+                {
+                    // Geometry can still be previewed from the authored cells if the decorative shader fails.
+                    Debug.LogWarning("Preview road art failed: " + error.Message, this);
+                    return false;
+                }
                 break;
             }
-            data = NextMapData.Capture(scene);
-            if (!data.HasMap) return false;
             for (var i = 0; i < data.Towers.Count; i++)
             {
                 var rangeObject = new GameObject("Preview Tower Range " + (i + 1));
@@ -194,8 +212,8 @@ namespace Team5.Rebuild.Presentation.LegacyUI
             var projection = NextMapProjection.Fit(BoardRotation, FitPoints(), MapSize, 8f, 30f, 8f);
             var height = Mathf.Clamp(Mathf.RoundToInt(MapSize.y * Screen.width / 1280f), 270, 1080);
             var width = Mathf.RoundToInt(height * MapSize.x / MapSize.y);
-            texture = new RenderTexture(width, height, 24) { name = "Next Map", antiAliasing = 4 };
-            texture.Create();
+            texture = new RenderTexture(width, height, 24) { name = "Next Map", antiAliasing = 1 };
+            if (!texture.Create()) { Debug.LogWarning("Preview render texture creation failed: " + path, this); return false; }
             var cameraObject = new GameObject("Preview Camera");
             SceneManager.MoveGameObjectToScene(cameraObject, scene);
             previewCamera = cameraObject.AddComponent<Camera>();
@@ -222,9 +240,62 @@ namespace Team5.Rebuild.Presentation.LegacyUI
             return true;
         }
 
+        private bool PrepareFallback()
+        {
+            if (data == null) data = NextMapData.Capture(scene);
+            if (!data.HasMap) return false;
+            if (previewCamera != null) { previewCamera.enabled = false; previewCamera.targetTexture = null; }
+            foreach (Transform child in overlayRoot) { child.gameObject.SetActive(false); Destroy(child.gameObject); }
+            var oldOverlay = overlayRoot.GetComponent<NextMapOverlay>();
+            if (oldOverlay != null) Destroy(oldOverlay);
+            var projection = NextMapProjection.Fit(BoardRotation, FitPoints(), MapSize, 8f, 30f, 8f);
+            // A 2D tactical board from the authoritative saved scene, not a stale screenshot.
+            // Pixel centers map back to the same XZ positions used by the overlay and combat.
+            const int height = 320;
+            var width = Mathf.RoundToInt(height * MapSize.x / MapSize.y);
+            var cells = new Dictionary<Vector2Int, NextMapTile>();
+            foreach(var tile in data.Tiles)
+            {
+                var key=new Vector2Int(Mathf.RoundToInt(tile.Position.x),Mathf.RoundToInt(tile.Position.z));
+                if(!cells.TryGetValue(key,out var old) || old.Position.y<tile.Position.y)cells[key]=tile;
+            }
+            var origin=projection.ToPanel(Vector3.zero);
+            var pixels=new Color32[width*height];
+            var road=new Color(.73f,.67f,.49f); var grass=new Color(.28f,.40f,.31f);
+            var rock=new Color(.19f,.27f,.24f); var pad=new Color(.53f,.55f,.48f);
+            for(int y=0;y<height;y++)for(int x=0;x<width;x++)
+            {
+                var p=new Vector2((x+.5f)/width*MapSize.x-MapSize.x*.5f,(y+.5f)/height*MapSize.y-MapSize.y*.5f);
+                var pos=(p-origin)/projection.PixelsPerUnit;
+                var key=new Vector2Int(Mathf.FloorToInt(pos.x+.5f),Mathf.FloorToInt(pos.y+.5f));
+                var color=LegacyUiKit.SlateDark;
+                if(cells.TryGetValue(key,out var tile))
+                    color=tile.Kind==CellKind.Obstacle?rock:tile.Kind==CellKind.TowerPlatform?pad:tile.Kind==CellKind.Ground?grass:road;
+                var world=new Vector3(pos.x,0,pos.y);
+                foreach(var tower in data.Towers)
+                {
+                    var d=tower.Definition; if(d.IsWall)continue;
+                    var off=world-d.Position;
+                    if(SquadCombatRules.Contains(off,d.Area,d.Range,d.AttackWidth))
+                        color=Color.Lerp(color,SquadCombatRules.IsLaser(d.Area)?new Color(1f,.3f,.25f):new Color(.16f,.55f,1f),.35f);
+                    if(off.x*off.x+off.z*off.z<.45f*.45f)color=new Color(.15f,.34f,.60f);
+                }
+                pixels[y*width+x]=color;
+            }
+            fallbackTexture=new Texture2D(width,height,TextureFormat.RGBA32,false) { name="Logical map preview",filterMode=FilterMode.Bilinear,wrapMode=TextureWrapMode.Clamp };
+            fallbackTexture.SetPixels32(pixels); fallbackTexture.Apply(false,true);
+            facts.text=data.Towers.Count+" towers  |  TACTICAL MAP  |  CLICK TO MOVE";
+            overlayRoot.gameObject.SetActive(true);
+            overlayRoot.gameObject.AddComponent<NextMapOverlay>().Build(data,projection,new List<TowerRangeView>());
+            overlayRoot.gameObject.SetActive(false);
+            return true;
+        }
+
         private IEnumerable<Vector3> FitPoints()
         {
             foreach (var corner in Corners(data.Cells)) yield return corner;
+            foreach (var threat in data.Threats)
+                foreach (var corner in Corners(threat.Footprint)) yield return corner;
             foreach (var tower in data.Towers)
             {
                 if (tower.HasModel)
@@ -290,6 +361,7 @@ namespace Team5.Rebuild.Presentation.LegacyUI
             RestoreLayer();
             if (previewCamera != null) { previewCamera.enabled = false; previewCamera.targetTexture = null; }
             if (texture != null) { texture.Release(); Destroy(texture); }
+            if (fallbackTexture != null) Destroy(fallbackTexture);
             if (ended) return;
             if (scene.IsValid() && scene.isLoaded) SceneManager.UnloadSceneAsync(scene);
             if (load != null && !load.isDone)

@@ -301,6 +301,8 @@ namespace Team5.Rebuild.Session
             if (continuousSquadMovement) next.EnableContinuousMovement(continuousFormationSpacing, continuousSoldierRadius, compactSquadMovement, UsesTacticalRoad,
                 continuousMovementSpeedMultiplier);
             else if (manualSquadMovement) next.EnableManualMovement();
+            if (UsesTacticalRoad && displayedLevelNumber == 1 && gameObject.scene.path == BattleSceneFlow.BattleScene)
+                next.EnableCaptainTraining();
             // Scene-local registration, before the first simulation tick. Preview scenes never start a battle.
             if (displayedLevelNumber >= 3 && displayedLevelNumber <= 7 && continuousSquadMovement)
                 foreach (var root in gameObject.scene.GetRootGameObjects())

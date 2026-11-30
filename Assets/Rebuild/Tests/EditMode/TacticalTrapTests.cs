@@ -20,6 +20,24 @@ namespace Team5.Rebuild.Tests
         private static void Advance(BattleSimulation sim, float seconds)
         { for (var i = 0; i < Mathf.RoundToInt(seconds / .02f); i++) sim.Step(.02f); }
 
+        [TestCase(UnitRole.Tank)] [TestCase(UnitRole.Attack)] [TestCase(UnitRole.Aegis)]
+        public void PulseDealsExactlyFifteenPercentMaxHpOnce(UnitRole role)
+        {
+            var sim=Setup(TacticalTrapKind.Pulse,role); var unit=sim.Units[0];
+            var hits=0; sim.UnitDamaged += e => hits++;
+            if(role==UnitRole.Aegis) Assert.That(sim.TryUseLegendarySkill(1,At(0)),Is.True);
+            Advance(sim,1.4f); Assert.That(unit.Hp,Is.EqualTo(unit.MaxHp));
+            Advance(sim,.30f); Assert.That(unit.Hp,Is.EqualTo(unit.MaxHp*.85f).Within(.0001f));
+            Advance(sim,1f); Assert.That(hits,Is.EqualTo(1));
+        }
+        [Test]
+        public void PulseCanBeDodgedAndWarningFreezesOnPause()
+        {
+            var sim=Setup(TacticalTrapKind.Pulse); var trap=sim.TacticalTraps[0];
+            sim.SetPaused(true); sim.Step(10); Assert.That(trap.Elapsed,Is.Zero);
+            sim.SetPaused(false); Assert.That(sim.RequestMovement(new MovementRequest(At(4))),Is.True);
+            Advance(sim,2.1f); Assert.That(sim.Units[0].Hp,Is.EqualTo(sim.Units[0].MaxHp));
+        }
         [Test]
         public void FreezeHasWarningAndPausesWithSimulation()
         {

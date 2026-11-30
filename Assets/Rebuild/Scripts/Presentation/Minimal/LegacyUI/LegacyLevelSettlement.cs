@@ -37,14 +37,14 @@ namespace Team5.Rebuild.Presentation.LegacyUI
                 var bountyLine = towersKilled > 0
                     ? $"Stage Clear: +{stageGold}G  |  Towers Destroyed ({towersKilled}): +{towerGold}G\n"
                     : $"Stage Clear: +{stageGold}G  |  Destroy enemy towers with Attack units for bonus Gold!\n";
-                rewardDescription.text = $"{bountyLine}Summon Tier {level} Unlocked! Higher levels & rarity odds available.";
+                rewardDescription.text = $"{bountyLine}Summon Tier {level} Unlocked! Next level: {BattleSession.DefaultLivesPerLevel} fresh lives.";
             }
             else
             {
                 rewardAmount.text = "REGROUP";
                 rewardDescription.text = level == 1
                     ? "Try again with your Captain. Level 1 uses its fixed squad."
-                    : "Summon stronger units or rearrange your squad on the Upgrade screen.";
+                    : $"Lives left this level: {BattleSceneFlow.CurrentLevelLivesRemaining}/{BattleSession.DefaultLivesPerLevel}. Summon or rearrange your squad before retrying.";
             }
             PaintSquadSceneSkin.StyleSettlement(gameObject.scene, missionHeading, rewardHeading, rewardAmount, rewardDescription, victory);
         }

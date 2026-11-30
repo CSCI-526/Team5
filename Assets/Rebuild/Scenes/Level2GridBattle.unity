@@ -8406,7 +8406,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1000002, guid: 2be29bd22f1740019e1af80aa474d4c8, type: 3}
       propertyPath: damage
-      value: 0.99
+      value: 2.3
       objectReference: {fileID: 0}
     - target: {fileID: 1000002, guid: 2be29bd22f1740019e1af80aa474d4c8, type: 3}
       propertyPath: attackArea
@@ -29386,7 +29386,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1000002, guid: 2be29bd22f1740019e1af80aa474d4c8, type: 3}
       propertyPath: damage
-      value: 1.25
+      value: 2.8
       objectReference: {fileID: 0}
     - target: {fileID: 1000002, guid: 2be29bd22f1740019e1af80aa474d4c8, type: 3}
       propertyPath: attackArea

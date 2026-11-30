@@ -17853,7 +17853,7 @@ Transform:
   m_GameObject: {fileID: 476118541}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 26, y: 0.245, z: 5}
+  m_LocalPosition: {x: 24, y: 0.245, z: 12}
   m_LocalScale: {x: 1.55, y: 0.013, z: 1.55}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -20777,11 +20777,11 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 9000001375, guid: 9240cfcf87dc4f178751f92724f6e26b, type: 3}
       propertyPath: m_Name
-      value: Ground (24, 12)
+      value: Ground (26, 5)
       objectReference: {fileID: 0}
     - target: {fileID: 9000001376, guid: 9240cfcf87dc4f178751f92724f6e26b, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 24
+      value: 26
       objectReference: {fileID: 0}
     - target: {fileID: 9000001376, guid: 9240cfcf87dc4f178751f92724f6e26b, type: 3}
       propertyPath: m_LocalPosition.y
@@ -20789,7 +20789,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 9000001376, guid: 9240cfcf87dc4f178751f92724f6e26b, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 12
+      value: 5
       objectReference: {fileID: 0}
     - target: {fileID: 9000001376, guid: 9240cfcf87dc4f178751f92724f6e26b, type: 3}
       propertyPath: m_LocalRotation.w
@@ -27035,7 +27035,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1000002, guid: 2be29bd22f1740019e1af80aa474d4c8, type: 3}
       propertyPath: damage
-      value: 2.42
+      value: 3.65
       objectReference: {fileID: 0}
     - target: {fileID: 1000002, guid: 2be29bd22f1740019e1af80aa474d4c8, type: 3}
       propertyPath: attackArea
@@ -30282,7 +30282,7 @@ Transform:
   m_GameObject: {fileID: 781008834}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 26, y: 0.257, z: 5}
+  m_LocalPosition: {x: 24, y: 0.257, z: 12}
   m_LocalScale: {x: 1.26, y: 0.006, z: 1.26}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -32488,7 +32488,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1000002, guid: 2be29bd22f1740019e1af80aa474d4c8, type: 3}
       propertyPath: damage
-      value: 2.42
+      value: 3.65
       objectReference: {fileID: 0}
     - target: {fileID: 1000002, guid: 2be29bd22f1740019e1af80aa474d4c8, type: 3}
       propertyPath: attackArea
@@ -60424,7 +60424,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1000001, guid: 2be29bd22f1740019e1af80aa474d4c8, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 26
+      value: 24
       objectReference: {fileID: 0}
     - target: {fileID: 1000001, guid: 2be29bd22f1740019e1af80aa474d4c8, type: 3}
       propertyPath: m_LocalPosition.y
@@ -60432,7 +60432,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1000001, guid: 2be29bd22f1740019e1af80aa474d4c8, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 5
+      value: 12
       objectReference: {fileID: 0}
     - target: {fileID: 1000001, guid: 2be29bd22f1740019e1af80aa474d4c8, type: 3}
       propertyPath: m_LocalRotation.w
@@ -60468,11 +60468,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1000002, guid: 2be29bd22f1740019e1af80aa474d4c8, type: 3}
       propertyPath: range
-      value: 6.18
+      value: 5.6
       objectReference: {fileID: 0}
     - target: {fileID: 1000002, guid: 2be29bd22f1740019e1af80aa474d4c8, type: 3}
       propertyPath: damage
-      value: 1.25
+      value: 2.5
       objectReference: {fileID: 0}
     - target: {fileID: 1000002, guid: 2be29bd22f1740019e1af80aa474d4c8, type: 3}
       propertyPath: attackArea
@@ -63193,11 +63193,11 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 9000001375, guid: e407a6679667456e8ea104bf4027b163, type: 3}
       propertyPath: m_Name
-      value: TowerPlatform (26, 5)
+      value: TowerPlatform (24, 12)
       objectReference: {fileID: 0}
     - target: {fileID: 9000001376, guid: e407a6679667456e8ea104bf4027b163, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 26
+      value: 24
       objectReference: {fileID: 0}
     - target: {fileID: 9000001376, guid: e407a6679667456e8ea104bf4027b163, type: 3}
       propertyPath: m_LocalPosition.y
@@ -63205,7 +63205,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 9000001376, guid: e407a6679667456e8ea104bf4027b163, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 5
+      value: 12
       objectReference: {fileID: 0}
     - target: {fileID: 9000001376, guid: e407a6679667456e8ea104bf4027b163, type: 3}
       propertyPath: m_LocalRotation.w
@@ -70373,7 +70373,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1000002, guid: 2be29bd22f1740019e1af80aa474d4c8, type: 3}
       propertyPath: damage
-      value: 3.06
+      value: 4.6
       objectReference: {fileID: 0}
     - target: {fileID: 1000002, guid: 2be29bd22f1740019e1af80aa474d4c8, type: 3}
       propertyPath: attackArea

@@ -18,15 +18,17 @@ namespace Team5.Rebuild.Presentation
         [SerializeField] private Vector3 rollDirection = Vector3.forward;
         private BattleSession session;
         private TacticalTrapVisual tacticalVisual;
-        public bool IsTactical => kind == ThreatKind.Freeze || kind == ThreatKind.Meteor || kind == ThreatKind.Boulder;
+        public bool IsPulse => kind == ThreatKind.Sentry || kind == ThreatKind.GroundTrap;
+        public bool IsTactical => IsPulse || kind == ThreatKind.Freeze || kind == ThreatKind.Meteor || kind == ThreatKind.Boulder;
+        public Vector3 GroundCenter => transform.position + Vector3.up * (.25f - (kind == ThreatKind.Sentry ? .50f : .035f));
         public Vector3 RollDirection => rollDirection;
         public bool TryCaptureTrap(out TacticalTrapDefinition trap)
         {
             trap = null;
             if (!IsTactical || !isActiveAndEnabled) return false;
-            var center = transform.position + Vector3.up * (.25f - .035f);
+            var center = GroundCenter;
             var id = -10001 - Mathf.RoundToInt(center.x) * 100 - Mathf.RoundToInt(center.z);
-            trap = new TacticalTrapDefinition(id, (TacticalTrapKind)((int)kind - 2), center, radius, damage, hitInterval, rollDirection);
+            trap = new TacticalTrapDefinition(id, IsPulse ? TacticalTrapKind.Pulse : (TacticalTrapKind)((int)kind - 2), center, radius, damage, hitInterval, rollDirection);
             return true;
         }
         private BattleSimulation simulation;
@@ -51,6 +53,7 @@ namespace Team5.Rebuild.Presentation
 
         private void Awake()
         {
+            if (BattleSceneFlow.IsPreviewScene(gameObject.scene)) return;
             home = transform.position;
             groundY = home.y - (kind == ThreatKind.Sentry ? .50f : .035f);
             foreach (var current in FindObjectsByType<BattleSession>(FindObjectsSortMode.None))
@@ -59,6 +62,8 @@ namespace Team5.Rebuild.Presentation
                 groundY = session.Route.Cells[0].TopCenter.y;
             if (IsTactical)
             {
+                if (IsPulse)
+                    foreach (var renderer in GetComponentsInChildren<Renderer>(true)) renderer.enabled = false;
                 if (TryCaptureTrap(out var definition)) tacticalVisual = new TacticalTrapVisual(transform, definition);
                 return;
             }

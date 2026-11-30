@@ -18,6 +18,15 @@ namespace Team5.Rebuild.Simulation
         private double healTimer;
         private float goalHoldElapsed;
         private bool campaignTankPressure;
+        private bool captainTraining, captainTrainingSkillUsed;
+        public bool CaptainTrainingRequired => captainTraining && !captainTrainingSkillUsed;
+        public bool IsCaptainTraining => captainTraining;
+        public void EnableCaptainTraining()
+        {
+            if (stepping || SpawnedCount != 0 || Objective != BattleObjective.ReachGoal || continuous == null)
+                throw new InvalidOperationException("Configure Captain training before spawning.");
+            captainTraining = true;
+        }
         // Opt in only for campaign levels after the tutorial; preserved by checkpoints.
         public void EnableCampaignTankPressure()
         {
@@ -35,7 +44,7 @@ namespace Team5.Rebuild.Simulation
             get
             {
                 if (continuous == null || Objective != BattleObjective.ReachGoal || Outcome != BattleOutcome.Running ||
-                    PendingSpawnCount != 0 || AliveCount == 0) return false;
+                    PendingSpawnCount != 0 || AliveCount == 0 || CaptainTrainingRequired) return false;
                 // Actual living soldier positions, not the virtual movement anchor. Moving or
                 // reforming inside the zone is allowed; no soldier may remain outside it.
                 var goal = GoalPosition;
@@ -156,6 +165,7 @@ namespace Team5.Rebuild.Simulation
             copy.time = time; copy.healTimer = healTimer; copy.goalHoldElapsed = goalHoldElapsed; copy.projectileSequence = projectileSequence;
             copy.extraMemberSequence = extraMemberSequence;
             copy.campaignTankPressure = campaignTankPressure;
+            copy.captainTraining = captainTraining; copy.captainTrainingSkillUsed = captainTrainingSkillUsed;
             foreach (var trap in tacticalTraps) copy.tacticalTraps.Add(trap.Copy());
             copy.Outcome = Outcome; copy.IsPaused = IsPaused;
             copy.SpawnedCount = SpawnedCount; copy.KilledCount = KilledCount; copy.ReachedGoalCount = ReachedGoalCount;
@@ -216,7 +226,22 @@ namespace Team5.Rebuild.Simulation
                     // A RANDOM ordinary role at the campaign's currently unlocked summoning tier.
                     // Roll only after checking capacity; failed casts must not advance RNG or spend cooldown.
                     if (TrySummonCaptainReinforcement(caster.Position)) affected++;
-                    else
+                    // The first lesson is independent of reinforcement RNG: the call also
+                    // orders a guaranteed strike against the training tower. Later stages
+                    // keep the normal summon-or-strike behavior.
+                    if (CaptainTrainingRequired)
+                    {
+                        var trainingTower = towers.Find(t => t.IsAlive && !t.Definition.IsWall && !t.Definition.IsMinion);
+                        if (trainingTower != null)
+                        {
+                            DamageTower(caster.Id, trainingTower, trainingTower.Hp, AttackDamageType.Normal);
+                            // The training strike also neutralizes that tower's in-flight shots.
+                            if (!trainingTower.IsAlive)
+                                projectiles.RemoveAll(p => p.SourceId == trainingTower.Id && p.TargetKind == ProjectileTargetKind.FormationSlot);
+                            affected++;
+                        }
+                    }
+                    else if (affected == 0)
                     {
                         TowerState nearest = null;
                         var best = LegendarySkillRules.CaptainStrikeRange * LegendarySkillRules.CaptainStrikeRange;
@@ -269,6 +294,7 @@ namespace Team5.Rebuild.Simulation
                     break;
             }
             if (affected == 0) return false; // Invalid target does not waste a skill.
+            if (captainTraining && caster.Role == UnitRole.Captain) captainTrainingSkillUsed = true;
             caster.SkillCooldownRemaining = LegendarySkillRules.Cooldown(caster.Role);
             LegendarySkillUsed?.Invoke(caster.Role, caster.MemberId, caster.Role == UnitRole.Frostweaver ? targetPoint : caster.Position);
             return true;
@@ -344,6 +370,10 @@ namespace Team5.Rebuild.Simulation
                     }
                 }
                 time += deltaTime;
+                // Training is about protecting the Captain, not letting another unit
+                // finish after losing him. No such rule applies in later stages.
+                if (captainTraining && PendingSpawnCount == 0 && !units.Exists(u => u.IsAlive && u.Role == UnitRole.Captain))
+                { End(BattleOutcome.Defeat); return; }
                 CheckContinuousGoal(deltaTime, wasCapturing);
                 if (Outcome != BattleOutcome.Running) return;
                 if (Objective == BattleObjective.ReachGoal)
@@ -785,10 +815,10 @@ namespace Team5.Rebuild.Simulation
             }
         }
 
-        private void DamageUnit(int sourceId, UnitState unit, float rawDamage, bool towerShot = false, bool ignoreDefense = false)
+        private void DamageUnit(int sourceId, UnitState unit, float rawDamage, bool towerShot = false, bool ignoreDefense = false, bool ignoreBarrier = false)
         {
             if (!unit.IsAlive) return;
-            if (unit.BarrierRemaining > 0 && unit.BarrierHits > 0)
+            if (!ignoreBarrier && unit.BarrierRemaining > 0 && unit.BarrierHits > 0)
             {
                 unit.BarrierHits--;
                 if (unit.BarrierHits == 0) unit.BarrierRemaining = 0;

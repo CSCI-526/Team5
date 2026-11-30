@@ -73,6 +73,10 @@ namespace Team5.Rebuild.Presentation
                 Debug.LogWarning("BattlePresentation needs a session and UnitView prefab; combat can still run.", this);
                 return;
             }
+            var skillEffects = GetComponent<LegendarySkillEffects>();
+            if (skillEffects == null) skillEffects = gameObject.AddComponent<LegendarySkillEffects>();
+            skillEffects.Bind(session);
+            skillEffects.enabled = true;
             wallOcclusion = GetComponent<WallOcclusionView>();
             if (wallOcclusion == null) wallOcclusion = gameObject.AddComponent<WallOcclusionView>();
             wallOcclusion.Bind(this);
@@ -107,6 +111,8 @@ namespace Team5.Rebuild.Presentation
 
         private void OnDisable()
         {
+            var skillEffects = GetComponent<LegendarySkillEffects>();
+            if (skillEffects != null) skillEffects.enabled = false;
             if (tacticalRoad != null) tacticalRoad.gameObject.SetActive(false);
             var movementView = GetComponent<ContinuousMovementView>();
             if (movementView != null) movementView.enabled = false;

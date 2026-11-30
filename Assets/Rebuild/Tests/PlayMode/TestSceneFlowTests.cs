@@ -188,6 +188,60 @@ namespace Team5.Rebuild.Tests
         }
 
         [UnityTest]
+        public IEnumerator CampaignLivesResetOnlyOnLevelAdvanceAndRecoveryHasNoRewind()
+        {
+            BattleSceneFlow.BeginRun();
+            yield return WaitForScene(BattleSceneFlow.BattleScene);
+            var session = Object.FindFirstObjectByType<BattleSession>();
+            var flow = Object.FindFirstObjectByType<BattleSceneFlow>();
+            var settle = typeof(BattleSceneFlow).GetMethod("Settle", BindingFlags.NonPublic | BindingFlags.Instance);
+            Assert.That(session.AttemptsRemaining, Is.EqualTo(3));
+            session.Simulation.ForceTimeLimitDefeat();
+            yield return null;
+            Assert.That(session.AttemptsRemaining, Is.EqualTo(2));
+            Assert.That(BattleSceneFlow.CurrentLevelLivesRemaining, Is.EqualTo(2));
+            var recovery = Object.FindFirstObjectByType<LegacyLevelOneRecovery>();
+            Assert.That(recovery, Is.Not.Null);
+            var buttons = recovery.GetComponentsInChildren<Button>(true);
+            Assert.That(System.Array.Exists(buttons, b => b.name == "Rewind"), Is.False);
+            var restart = System.Array.Find(buttons, b => b.name == "Restart");
+            Assert.That(restart, Is.Not.Null);
+            var previousHandle = SceneManager.GetActiveScene().handle;
+            restart.onClick.Invoke();
+            for (var frame = 0; frame < 600 && SceneManager.GetActiveScene().handle == previousHandle; frame++) yield return null;
+            Assert.That(SceneManager.GetActiveScene().handle, Is.Not.EqualTo(previousHandle));
+            yield return WaitForScene(BattleSceneFlow.BattleScene);
+            session = Object.FindFirstObjectByType<BattleSession>();
+            Assert.That(session.AttemptsRemaining, Is.EqualTo(2));
+            session.enabled = false;
+            // The combat gate is separately tested in CaptainTrainingTests. Exercise settlement directly.
+            settle.Invoke(flow, new object[] { BattleOutcome.Victory });
+            yield return WaitForScene(BattleSceneFlow.SettlementScene);
+            Assert.That(BattleSceneFlow.NextBattleLevelNumber, Is.EqualTo(2));
+            Assert.That(BattleSceneFlow.CurrentLevelLivesRemaining, Is.EqualTo(3));
+            // Load the same campaign scenes as the preparation UI, without testing summon UI here.
+            yield return SceneManager.LoadSceneAsync(BattleSceneFlow.LevelTwoScene);
+            yield return WaitForScene(BattleSceneFlow.LevelTwoScene);
+            session = Object.FindFirstObjectByType<BattleSession>();
+            Assert.That(session.AttemptsRemaining, Is.EqualTo(3));
+            session.Simulation.ForceTimeLimitDefeat();
+            yield return WaitForScene(BattleSceneFlow.SettlementScene);
+            Assert.That(BattleSceneFlow.NextBattleLevelNumber, Is.EqualTo(2));
+            Assert.That(BattleSceneFlow.CurrentLevelLivesRemaining, Is.EqualTo(2));
+            yield return SceneManager.LoadSceneAsync(BattleSceneFlow.LevelTwoScene);
+            yield return WaitForScene(BattleSceneFlow.LevelTwoScene);
+            session = Object.FindFirstObjectByType<BattleSession>();
+            Assert.That(session.AttemptsRemaining, Is.EqualTo(2));
+            session.enabled = false;
+            settle.Invoke(flow, new object[] { BattleOutcome.Victory });
+            yield return WaitForScene(BattleSceneFlow.SettlementScene);
+            Assert.That(BattleSceneFlow.CurrentLevelLivesRemaining, Is.EqualTo(3));
+            yield return SceneManager.LoadSceneAsync(BattleSceneFlow.LevelThreeScene);
+            yield return WaitForScene(BattleSceneFlow.LevelThreeScene);
+            Assert.That(Object.FindFirstObjectByType<BattleSession>().AttemptsRemaining, Is.EqualTo(3));
+        }
+
+        [UnityTest]
         public IEnumerator StartingCampaignAfterTestRestoresConfiguredFiniteGold()
         {
             yield return OpenTestPreparation();
@@ -242,6 +296,41 @@ namespace Team5.Rebuild.Tests
             Assert.That(session.AttemptsRemaining, Is.EqualTo(BattleSession.DefaultLivesPerLevel));
             Assert.That(session.GetComponent<TestLevelControls>().RestartTest(), Is.True);
             Assert.That(session.Simulation.Outcome, Is.EqualTo(BattleOutcome.Running));
+        }
+
+        [UnityTest]
+        public IEnumerator AllSevenCampaignPreviewsLoadAndCloseWithoutStartingBattle()
+        {
+            BattleSceneFlow.BeginRun();
+            yield return WaitForScene(BattleSceneFlow.BattleScene);
+            Object.FindFirstObjectByType<BattleSession>().enabled=false;
+            var flow=Object.FindFirstObjectByType<BattleSceneFlow>();
+            typeof(BattleSceneFlow).GetMethod("Settle",BindingFlags.NonPublic|BindingFlags.Instance)
+                .Invoke(flow,new object[]{BattleOutcome.Victory});
+            yield return WaitForScene(BattleSceneFlow.SettlementScene);
+            BattleSceneFlow.ContinueToUpgrade();
+            yield return WaitForScene(BattleSceneFlow.UpgradeScene);
+            var upgrade=Object.FindFirstObjectByType<LegacyUpgradeScene>();
+            var next=typeof(BattleSceneFlow).GetField("nextBattleLevelNumber",BindingFlags.NonPublic|BindingFlags.Instance);
+            for(var level=1;level<=7;level++)
+            {
+                next.SetValue(flow,level);
+                var path=BattleSceneFlow.SceneForLevel(level);
+                var preview=LegacyNextLevelPreview.Open(upgrade);
+                Assert.That(preview,Is.Not.Null,path);
+                for(var frame=0;frame<600 && !preview.IsReady;frame++)yield return null;
+                Assert.That(preview.IsReady,Is.True,path);
+                Assert.That(preview.LoadedScene.path,Is.EqualTo(path));
+                foreach(var root in preview.LoadedScene.GetRootGameObjects())
+                {
+                    var session=root.GetComponentInChildren<BattleSession>(true);
+                    if(session!=null)Assert.That(session.Simulation,Is.Null,path);
+                }
+                preview.Close();
+                for(var frame=0;frame<600 && preview!=null;frame++)yield return null;
+                Assert.That(preview==null,Is.True,path);
+                Assert.That(SceneManager.GetSceneByPath(path).isLoaded,Is.False,path);
+            }
         }
 
         [UnityTest]

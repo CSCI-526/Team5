@@ -38,13 +38,11 @@ namespace Team5.Rebuild.Presentation.LegacyUI
             ribbon.name = "Title Ribbon";
             LegacyUiKit.CreateText(card, "Description", exhausted
                 ? $"You have used all {session.AttemptsPerLevel} lives.\nExit and restart the game to try again."
-                : $"Lives: {session.AttemptsRemaining}/{session.AttemptsPerLevel}\nRestart, or return to the last tutorial hint.\nRewinding does not refund a lost life.",
+                : $"Lives: {session.AttemptsRemaining}/{session.AttemptsPerLevel}\nRestart this level to try again.\nClearing a level restores all three lives.",
                 new Vector2(0, 58), new Vector2(700, 110), 24, LegacyUiKit.Ink);
             if (!exhausted)
             {
-                Button(card, "Restart", "RESTART LEVEL", new Vector2(-170, -50), BattleSceneFlow.RestartCurrentLevel);
-                var rewind = Button(card, "Rewind", "BACK TO LAST HINT", new Vector2(170, -50), () => BattleSceneFlow.RewindLevelOne());
-                rewind.interactable = session.HasTutorialCheckpoint;
+                Button(card, "Restart", "RESTART LEVEL", new Vector2(0, -50), BattleSceneFlow.RestartCurrentLevel);
             }
             Button(card, "Exit", "EXIT & RESTART GAME", new Vector2(0, -140), BattleSceneFlow.ReturnToStart, LegacyUiKit.ButtonSlate);
         }

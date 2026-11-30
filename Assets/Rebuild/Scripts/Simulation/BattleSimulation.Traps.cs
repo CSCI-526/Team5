@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Team5.Rebuild.Simulation
 {
-    public enum TacticalTrapKind { Freeze, Meteor, Boulder }
+    public enum TacticalTrapKind { Freeze, Meteor, Boulder, Pulse }
     public enum TacticalTrapPhase { Ready, Warning, Active, Recovering }
 
     // Scene implementations live in Presentation; Session depends only on this contract.
@@ -20,8 +20,9 @@ namespace Team5.Rebuild.Simulation
         public readonly Vector3 Center, Direction;
         public readonly float Radius, Damage, Recovery;
         public const float BoulderHalfLength = 3.35f;
-        public float WarningSeconds => Kind == TacticalTrapKind.Boulder ? 2.8f : Kind == TacticalTrapKind.Meteor ? 2.15f : 1.45f;
-        public float ActiveSeconds => Kind == TacticalTrapKind.Boulder ? 1.8f : Kind == TacticalTrapKind.Meteor ? 4.5f : .45f;
+        public const float PulseMaxHpFraction = .15f;
+        public float WarningSeconds => Kind == TacticalTrapKind.Boulder ? 2.8f : Kind == TacticalTrapKind.Meteor ? 2.15f : Kind == TacticalTrapKind.Pulse ? 1.65f : 1.45f;
+        public float ActiveSeconds => Kind == TacticalTrapKind.Boulder ? 1.8f : Kind == TacticalTrapKind.Meteor ? 4.5f : Kind == TacticalTrapKind.Pulse ? .60f : .45f;
         public float TriggerRadius => Kind == TacticalTrapKind.Boulder ? 3.3f : Radius + .75f;
         public Vector3 BoulderStart => Center - Direction * BoulderHalfLength;
         public Vector3 BoulderEnd => Center + Direction * BoulderHalfLength;
@@ -117,6 +118,12 @@ namespace Team5.Rebuild.Simulation
             foreach (var unit in units)
             {
                 if (!unit.IsAlive || HorizontalDistanceSquared(unit.Position, d.Center) > d.Radius * d.Radius) continue;
+                if (d.Kind == TacticalTrapKind.Pulse)
+                {
+                    DamageUnit(d.Id, unit, unit.MaxHp * TacticalTrapDefinition.PulseMaxHpFraction,
+                        ignoreDefense: true, ignoreBarrier: true);
+                    continue;
+                }
                 var warded = unit.BarrierRemaining > 0 && unit.BarrierHits > 0;
                 var damage = freeze ? d.Damage + unit.MaxHp * .03f : burn ? d.Damage * .22f + unit.MaxHp * .025f : d.Damage + unit.MaxHp * .075f;
                 DamageUnit(d.Id, unit, damage);

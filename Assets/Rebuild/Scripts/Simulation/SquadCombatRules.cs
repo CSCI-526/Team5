@@ -51,13 +51,13 @@ namespace Team5.Rebuild.Simulation
             { UnitRole.Attack,     new RoleBaseStats(maxHp: 4.5f, damage: 1.4f, range: 2.8f, interval: 0.9f, towerDamageMultiplier: 1.5f) },
             { UnitRole.Tank,       new RoleBaseStats(maxHp: 11.0f, defense: 0.20f) },
             { UnitRole.Heal,       new RoleBaseStats(maxHp: 3.5f, heal: 0.35f) },
-            { UnitRole.Captain,    new RoleBaseStats(maxHp: 11.0f, defense: 0.10f, range: 2.5f, interval: 1.05f) },
+            { UnitRole.Captain,    new RoleBaseStats(maxHp: 11.0f, defense: 0.05f, range: 2.5f, interval: 1.05f) },
             { UnitRole.Sniper,     new RoleBaseStats(maxHp: 3.2f, damage: 1.6f, range: 4.5f, interval: 2.5f, towerDamageMultiplier: 1.85f) },
             { UnitRole.Vanguard,   new RoleBaseStats(maxHp: 7.0f, damage: 1.1f, range: 2.5f, interval: 1.05f, defense: 0.05f, towerDamageMultiplier: 1.35f) },
             { UnitRole.Demolisher, new RoleBaseStats(maxHp: 5.0f, damage: 1.8f, range: 2.5f, interval: 1.15f, defense: 0.10f, towerDamageMultiplier: 2.25f) },
-            { UnitRole.Frostweaver, new RoleBaseStats(maxHp: 9.0f, defense: 0.10f) },
-            { UnitRole.Warcaller,   new RoleBaseStats(maxHp: 10.0f, defense: 0.10f) },
-            { UnitRole.Aegis,       new RoleBaseStats(maxHp: 11.0f, defense: 0.20f) }
+            { UnitRole.Frostweaver, new RoleBaseStats(maxHp: 9.0f, defense: 0.025f) },
+            { UnitRole.Warcaller,   new RoleBaseStats(maxHp: 10.0f, defense: 0.025f) },
+            { UnitRole.Aegis,       new RoleBaseStats(maxHp: 11.0f, defense: 0.08f) }
         };
 
         // Shared summon rarity table. Keep this in the dependency-free simulation layer
@@ -135,17 +135,17 @@ namespace Team5.Rebuild.Simulation
             var heal = baseStats.HealPerSecond > 0f ? Mathf.Round(baseStats.HealPerSecond * mult * 10f) / 10f : 0.2f;
             var def = baseStats.Defense > 0f
                 ? Mathf.Min(
-                    rarity == UnitRarity.Legendary ? 0.35f : 0.78f,
+                    rarity == UnitRarity.Legendary ? 0.15f : 0.78f,
 
                     baseStats.Defense +
 
                     (rarity == UnitRarity.Legendary
-                        ? 0.03f
+                        ? 0f
                         : (int)rarity * 0.06f) +
 
                     (Mathf.Max(1, level) - 1) *
                     (rarity == UnitRarity.Legendary
-                        ? 0.01f
+                        ? 0.005f
                         : 0.025f)
                 )
                 : 0f;

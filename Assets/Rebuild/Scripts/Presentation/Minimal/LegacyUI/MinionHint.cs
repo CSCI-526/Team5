@@ -89,12 +89,12 @@ namespace Team5.Rebuild.Presentation.LegacyUI
             var key = 100 + (int)kind;
             if (canvasRoot == null || left > 0f || shown.Contains(key)) return false;
             shown.Add(key);
-            title.text = kind == TacticalTrapKind.Freeze ? "FREEZE TRAP" : kind == TacticalTrapKind.Meteor ? "METEOR TRAP" : "ROLLING BOULDER";
-            line.text = kind == TacticalTrapKind.Freeze ? "Move into the clear side lane before the blue ring fires." :
+            title.text = kind == TacticalTrapKind.Pulse ? "PULSE TRAP" : kind == TacticalTrapKind.Freeze ? "FREEZE TRAP" : kind == TacticalTrapKind.Meteor ? "METEOR TRAP" : "ROLLING BOULDER";
+            line.text = kind == TacticalTrapKind.Pulse ? "Dodge the pink ring: 15% max HP, bypasses armor and shields." : kind == TacticalTrapKind.Freeze ? "Move into the clear side lane before the blue ring fires." :
                 kind == TacticalTrapKind.Meteor ? "Move around the orange ring, or wait until the fire clears." :
                 "Stop short of the yellow lane; cross after the rock passes!";
             if (shieldIcon != null) shieldIcon.gameObject.SetActive(false);
-            if (targetIcon != null) targetIcon.gameObject.SetActive(kind == TacticalTrapKind.Boulder);
+            if (targetIcon != null) targetIcon.gameObject.SetActive(kind == TacticalTrapKind.Boulder || kind == TacticalTrapKind.Pulse);
             if (fireIcon != null) fireIcon.gameObject.SetActive(kind == TacticalTrapKind.Meteor);
             if (iceIcon != null) iceIcon.gameObject.SetActive(kind == TacticalTrapKind.Freeze);
             left = seconds; group.alpha = 0f; canvasRoot.gameObject.SetActive(true); return true;

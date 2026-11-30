@@ -12,14 +12,36 @@ namespace Team5.Rebuild.Presentation.LegacyUI
     {
         public readonly Vector3 Position;
         public readonly bool IsSentry;
+        public readonly float Radius;
+        public readonly Vector3 Direction;
+        public bool IsPulse => Kind == OpenStageThreat.ThreatKind.Sentry || Kind == OpenStageThreat.ThreatKind.GroundTrap;
         public readonly OpenStageThreat.ThreatKind Kind;
         public NextMapThreat(Vector3 position, bool isSentry) : this(position, isSentry ? OpenStageThreat.ThreatKind.Sentry : OpenStageThreat.ThreatKind.GroundTrap) { }
-        public NextMapThreat(Vector3 position, OpenStageThreat.ThreatKind kind) { Position = position; Kind = kind; IsSentry = kind == OpenStageThreat.ThreatKind.Sentry; }
+        public NextMapThreat(Vector3 position, OpenStageThreat.ThreatKind kind, float radius = 0f, Vector3 direction = default)
+        { Position = position; Kind = kind; IsSentry = kind == OpenStageThreat.ThreatKind.Sentry; Radius = radius; Direction = direction; }
+        public Bounds Footprint
+        {
+            get
+            {
+                var extent = Vector3.one * Radius;
+                if (Kind == OpenStageThreat.ThreatKind.Boulder)
+                    extent += new Vector3(Mathf.Abs(Direction.x),0,Mathf.Abs(Direction.z)) * TacticalTrapDefinition.BoulderHalfLength;
+                extent.y = .1f;
+                return new Bounds(Position,extent*2f);
+            }
+        }
+    }
+
+    public readonly struct NextMapTile
+    {
+        public readonly Vector3 Position;
+        public readonly CellKind Kind;
+        public NextMapTile(Vector3 position, CellKind kind) { Position=position; Kind=kind; }
     }
 
     public sealed class NextMapData
     {
-        private NextMapData(NextMapRoute route, IReadOnlyList<NextMapTower> towers, IReadOnlyList<MinionPlacement> minions, Bounds cells, bool hasCells, Vector3 spawn, Vector3 goal, IReadOnlyList<NextMapThreat> threats)
+        private NextMapData(NextMapRoute route, IReadOnlyList<NextMapTower> towers, IReadOnlyList<MinionPlacement> minions, Bounds cells, bool hasCells, Vector3 spawn, Vector3 goal, IReadOnlyList<NextMapThreat> threats, IReadOnlyList<NextMapTile> tiles)
         {
             Route = route;
             Towers = towers;
@@ -29,6 +51,7 @@ namespace Team5.Rebuild.Presentation.LegacyUI
             Spawn = spawn;
             Goal = goal;
             Threats = threats;
+            Tiles = tiles;
         }
 
         public NextMapRoute Route { get; }
@@ -39,6 +62,7 @@ namespace Team5.Rebuild.Presentation.LegacyUI
         public Vector3 Spawn { get; }
         public Vector3 Goal { get; }
         public IReadOnlyList<NextMapThreat> Threats { get; }
+        public IReadOnlyList<NextMapTile> Tiles { get; }
         public bool HasMap => HasCells && Route.Count >= 2;
 
         public static NextMapData Capture(Scene scene)
@@ -55,11 +79,12 @@ namespace Team5.Rebuild.Presentation.LegacyUI
                 cells.AddRange(root.GetComponentsInChildren<BattleCell>(true));
                 sceneTowers.AddRange(root.GetComponentsInChildren<BattleTower>(true));
                 foreach (var threat in root.GetComponentsInChildren<Team5.Rebuild.Presentation.OpenStageThreat>(true))
-                    threats.Add(new NextMapThreat(threat.transform.position,
-                        threat.Kind));
+                    threats.Add(new NextMapThreat(threat.GroundCenter,
+                        threat.Kind, threat.Radius, threat.RollDirection));
             }
             if (session != null && session.Route != null) sceneRoute = session.Route;
 
+            var tiles = new List<NextMapTile>();
             var hasCells = false;
             var cellBounds = new Bounds();
             Vector3 spawnSum = Vector3.zero, goalSum = Vector3.zero;
@@ -67,11 +92,12 @@ namespace Team5.Rebuild.Presentation.LegacyUI
             foreach (var cell in cells)
             {
                 if (cell == null || !cell.gameObject.activeInHierarchy) continue;
-                if (RendererBounds(cell, out var bounds))
-                {
-                    if (hasCells) cellBounds.Encapsulate(bounds);
-                    else { cellBounds = bounds; hasCells = true; }
-                }
+                // V7 hides every BattleCell renderer in favor of a single meadow/road mesh.
+                // The serialized logical grid is still authoritative for camera framing.
+                tiles.Add(new NextMapTile(cell.TopCenter,cell.Kind));
+                var bounds = new Bounds(cell.transform.position, BattleCell.Size);
+                if (hasCells) cellBounds.Encapsulate(bounds);
+                else { cellBounds = bounds; hasCells = true; }
                 if (cell.Kind == CellKind.Spawn) { spawnSum += cell.TopCenter; spawnCount++; }
                 else if (cell.Kind == CellKind.Goal) { goalSum += cell.TopCenter; goalCount++; }
             }
@@ -93,14 +119,15 @@ namespace Team5.Rebuild.Presentation.LegacyUI
             {
                 var definitions = new List<TowerDefinition>();
                 foreach (var tower in towers) definitions.Add(tower.Definition);
-                minions = MinionPlanner.Plan(routePoints, definitions, session.DisplayedLevelNumber, MinionSiteScan.Scan(session));
+                try { minions = MinionPlanner.Plan(routePoints, definitions, session.DisplayedLevelNumber, MinionSiteScan.Scan(session)); }
+                catch (Exception error) { Debug.LogWarning("Preview support-unit markers unavailable: " + error.Message); }
             }
 
             var start = route.Count > 0 ? route[0] : Vector3.zero;
             var end = route.Count > 0 ? route[route.Count - 1] : Vector3.zero;
             return new NextMapData(route, towers, minions, cellBounds, hasCells,
                 spawnCount > 0 ? spawnSum / spawnCount : start,
-                goalCount > 0 ? goalSum / goalCount : end, threats);
+                goalCount > 0 ? goalSum / goalCount : end, threats, tiles);
         }
 
         private static Vector3[] CaptureRoute(SceneRoute route)

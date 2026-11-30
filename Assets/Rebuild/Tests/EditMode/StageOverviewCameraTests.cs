@@ -6,6 +6,13 @@ namespace Team5.Rebuild.Tests
 {
     public sealed class StageOverviewCameraTests
     {
+        [TestCase(1.333333f)] [TestCase(1.777778f)] [TestCase(2.333333f)]
+        public void GameplayZoomDependsOnlyOnViewportAndOverview(float aspect)
+        {
+            var size=StageOverviewCamera.LocalSize(22f,aspect);
+            Assert.That(size,Is.EqualTo(Mathf.Min(22f,Mathf.Max(9.2f,15f/aspect))).Within(.0001f));
+            Assert.That(StageOverviewCamera.LocalSize(6f,aspect),Is.EqualTo(6f));
+        }
         [TestCase(1.333333f)] [TestCase(1.6f)] [TestCase(1.777778f)] [TestCase(2.333333f)]
         public void AllBattlefieldCornersStayInsideReservedViewport(float aspect)
         {

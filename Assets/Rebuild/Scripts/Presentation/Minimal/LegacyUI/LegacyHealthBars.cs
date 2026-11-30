@@ -3,13 +3,14 @@ using Team5.Rebuild.Session;
 using Team5.Rebuild.Simulation;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace Team5.Rebuild.Presentation.LegacyUI
 {
     // Old HealthBar palette and left-aligned fill, adapted to an overlay for the 3D scene.
     public sealed class LegacyHealthBars : MonoBehaviour
     {
-        private sealed class Bar { public RectTransform Root; public Image Fill; public float Width, Height, Inset; }
+        private sealed class Bar { public RectTransform Root; public Image Fill; public TMP_Text PulseLabel; public float Width, Height, Inset; }
         // Paint Squad pills: dark ink track, green to red fill.
         private static readonly Color backgroundColor = new Color(0.165f, 0.176f, 0.227f, 0.9f);
         private static readonly Color fullColor = LegacyUiKit.Green;
@@ -17,6 +18,8 @@ namespace Team5.Rebuild.Presentation.LegacyUI
         private readonly Dictionary<int, Bar> unitBars = new Dictionary<int, Bar>();
         private readonly Dictionary<int, Bar> towerBars = new Dictionary<int, Bar>();
         private readonly HashSet<int> damaged = new HashSet<int>();
+        private readonly Dictionary<int, float> pulseUntil = new Dictionary<int, float>();
+        private readonly Dictionary<int, float> pulsePercent = new Dictionary<int, float>();
         private BattleSimulation simulation;
         private BattleSession session;
         private BattlePresentation presentation;
@@ -24,14 +27,30 @@ namespace Team5.Rebuild.Presentation.LegacyUI
         {
             if (simulation != null) simulation.UnitDamaged -= OnDamaged;
             foreach (Transform child in transform) { child.gameObject.SetActive(false); Destroy(child.gameObject); }
-            unitBars.Clear(); towerBars.Clear(); damaged.Clear();
+            unitBars.Clear(); towerBars.Clear(); damaged.Clear(); pulseUntil.Clear(); pulsePercent.Clear();
             session = owner; simulation = next;
             presentation = null;
             foreach (var view in Object.FindObjectsByType<BattlePresentation>(FindObjectsSortMode.None))
                 if (view.Session == owner) { presentation = view; break; }
             if (simulation != null) simulation.UnitDamaged += OnDamaged;
         }
-        private void OnDamaged(DamageEvent value) => damaged.Add(value.UnitId);
+        private void OnDamaged(DamageEvent value)
+        {
+            damaged.Add(value.UnitId);
+            if (simulation==null) return;
+            foreach (var trap in simulation.TacticalTraps)
+            {
+                if(trap.Definition.Id!=value.TowerId || trap.Definition.Kind!=TacticalTrapKind.Pulse)continue;
+                foreach(var unit in simulation.Units)
+                    if(unit.Id==value.UnitId)
+                    {
+                        pulseUntil[value.UnitId]=Time.unscaledTime+1.0f;
+                        pulsePercent[value.UnitId]=100f*value.Amount/unit.MaxHp;
+                        break;
+                    }
+                break;
+            }
+        }
         private void LateUpdate()
         {
             var camera = Camera.main;
@@ -39,11 +58,34 @@ namespace Team5.Rebuild.Presentation.LegacyUI
             foreach (var unit in simulation.Units)
             {
                 if (!unitBars.TryGetValue(unit.Id, out var bar))
-                { bar = Create("Unit HP " + unit.Id, 9, 1.5f, 0.3f); unitBars.Add(unit.Id, bar); }
+                { bar = Create("Unit HP " + unit.Id, 16, 2.7f, 0.5f); unitBars.Add(unit.Id, bar); }
                 var position = unit.Position + Vector3.up * 0.9f;
                 Transform model = null;
                 if (presentation != null && presentation.TryGetView(unit.Id, out var view)) model = view.transform;
-                Present(bar, position, unit.Hp / unit.MaxHp, unit.IsAlive && (damaged.Contains(unit.Id) || unit.Hp < unit.MaxHp), camera, model);
+                var pulse=pulseUntil.TryGetValue(unit.Id,out var end) && end>Time.unscaledTime;
+                Present(bar, position, unit.Hp / unit.MaxHp, pulse || unit.IsAlive && (damaged.Contains(unit.Id) || unit.Hp < unit.MaxHp), camera, model);
+                if(pulse)
+                {
+                    if(bar.PulseLabel==null)
+                    {
+                        bar.PulseLabel=LegacyUiKit.CreateText(bar.Root,"Pulse damage","",new Vector2(0,9),new Vector2(46,20),11,Color.white,FontStyles.Bold);
+                        bar.PulseLabel.raycastTarget=false;
+                        bar.PulseLabel.outlineWidth=.30f;
+                        bar.PulseLabel.outlineColor=new Color32(42,11,20,255);
+                    }
+                    var age=1f-(end-Time.unscaledTime);
+                    bar.PulseLabel.gameObject.SetActive(true);
+                    bar.PulseLabel.text="-"+pulsePercent[unit.Id].ToString("0.#")+"%";
+                    bar.PulseLabel.rectTransform.anchoredPosition=new Vector2(0,9+age*12f);
+                    bar.PulseLabel.color=new Color(1f,.52f,.62f,Mathf.Clamp01((1-age)*3));
+                    bar.Fill.color=Color.Lerp(bar.Fill.color,new Color(1f,.30f,.45f),Mathf.Clamp01((1-age)*2));
+                    bar.Root.localScale=Vector3.one*(1f+.25f*(1-age));
+                }
+                else
+                {
+                    if(bar.PulseLabel!=null)bar.PulseLabel.gameObject.SetActive(false);
+                    bar.Root.localScale=Vector3.one;
+                }
             }
             for (var i = 0; i < simulation.Towers.Count; i++)
             {

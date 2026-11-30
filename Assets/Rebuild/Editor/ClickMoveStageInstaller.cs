@@ -574,7 +574,7 @@ namespace Team5.Rebuild.Editor
                 go.transform.position = draft.Position(new Vector2Int(h.x, h.z)) + Vector3.up * (sentry ? .50f : .035f);
                 var threat = go.AddComponent<OpenStageThreat>();
                 threat.Configure(kind, h.radius, h.damage, h.interval, new Vector3(h.dx, 0, h.dz));
-                if (threat.IsTactical) continue; // Procedural themed art is built by the runtime view.
+                if (threat.IsTactical && !threat.IsPulse) continue; // Keep a simple serialized marker for static previews.
                 var model = GameObject.CreatePrimitive(sentry ? PrimitiveType.Capsule : PrimitiveType.Cylinder);
                 model.transform.SetParent(go.transform, false);
                 model.transform.localScale = sentry ? new Vector3(.42f, .40f, .42f) : new Vector3(.52f, .09f, .52f);

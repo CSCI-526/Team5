@@ -18,9 +18,9 @@
           "x": 13,
           "z": 2,
           "shape": "Circle",
-          "range": 5.8,
-          "damage": 0.22,
-          "interval": 2.8,
+          "range": 8.0,
+          "damage": 5.0,
+          "interval": 1.1,
           "hp": 9
         }
       ],
@@ -54,7 +54,7 @@
           "z": 6,
           "shape": "Circle",
           "range": 5.6,
-          "damage": 1.25,
+          "damage": 2.8,
           "interval": 2.6,
           "hp": 18
         },
@@ -63,7 +63,7 @@
           "z": 13,
           "shape": "ConeNegativeZ",
           "range": 5.0,
-          "damage": 0.99,
+          "damage": 2.3,
           "interval": 2.35,
           "hp": 14
         }
@@ -207,16 +207,16 @@
           "z": 2,
           "shape": "Circle",
           "range": 5.5,
-          "damage": 1.71,
+          "damage": 2.85,
           "interval": 2.5,
           "hp": 24
         },
         {
           "x": 24,
-          "z": 11,
+          "z": 8,
           "shape": "ConeNegativeZ",
           "range": 5.0,
-          "damage": 1.36,
+          "damage": 2.3,
           "interval": 2.25,
           "hp": 19
         },
@@ -225,7 +225,7 @@
           "z": 8,
           "shape": "Circle",
           "range": 5.6,
-          "damage": 1.71,
+          "damage": 2.85,
           "interval": 2.5,
           "hp": 24
         }
@@ -420,7 +420,7 @@
           "z": 10,
           "shape": "Circle",
           "range": 5.6,
-          "damage": 2.38,
+          "damage": 3.7,
           "interval": 2.45,
           "hp": 32
         },
@@ -429,7 +429,7 @@
           "z": 17,
           "shape": "ConeNegativeZ",
           "range": 5.2,
-          "damage": 1.87,
+          "damage": 2.95,
           "interval": 2.2,
           "hp": 26
         },
@@ -438,7 +438,7 @@
           "z": 10,
           "shape": "Circle",
           "range": 5.6,
-          "damage": 2.38,
+          "damage": 3.7,
           "interval": 2.45,
           "hp": 32
         }
@@ -607,7 +607,7 @@
           "z": 9,
           "shape": "Circle",
           "range": 5.3,
-          "damage": 3.06,
+          "damage": 4.6,
           "interval": 2.4,
           "hp": 44
         },
@@ -616,26 +616,26 @@
           "z": 22,
           "shape": "ConeNegativeZ",
           "range": 5.2,
-          "damage": 2.42,
+          "damage": 3.65,
           "interval": 2.15,
           "hp": 35
         },
         {
-          "x": 26,
-          "z": 5,
+          "x": 24,
+          "z": 12,
           "shape": "Circle",
-          "range": 6.18,
-          "damage": 1.25,
+          "range": 5.6,
+          "damage": 2.5,
           "interval": 3.0,
           "hp": 14,
-          "sniperOutpost": true
+          "sniperOutpost": false
         },
         {
           "x": 31,
           "z": 17,
           "shape": "ConeNegativeX",
           "range": 5.0,
-          "damage": 2.42,
+          "damage": 3.65,
           "interval": 2.15,
           "hp": 35
         }
@@ -824,7 +824,7 @@
           "z": 2,
           "shape": "Circle",
           "range": 5.9,
-          "damage": 3.63,
+          "damage": 5.1,
           "interval": 2.35,
           "hp": 57
         },
@@ -833,7 +833,7 @@
           "z": 14,
           "shape": "ConePositiveX",
           "range": 5.4,
-          "damage": 2.86,
+          "damage": 4.0,
           "interval": 2.1,
           "hp": 46
         },
@@ -842,7 +842,7 @@
           "z": 15,
           "shape": "Circle",
           "range": 5.7,
-          "damage": 3.63,
+          "damage": 5.1,
           "interval": 2.35,
           "hp": 57
         },
@@ -851,7 +851,7 @@
           "z": 10,
           "shape": "NegativeX",
           "range": 7.2,
-          "damage": 4.4,
+          "damage": 6.2,
           "interval": 3.8,
           "hp": 51
         }
@@ -1086,7 +1086,7 @@
           "z": 13,
           "shape": "Circle",
           "range": 5.6,
-          "damage": 4.19,
+          "damage": 5.65,
           "interval": 2.3,
           "hp": 75
         },
@@ -1095,7 +1095,7 @@
           "z": 9,
           "shape": "ConePositiveX",
           "range": 5.3,
-          "damage": 3.31,
+          "damage": 4.5,
           "interval": 2.05,
           "hp": 60
         },
@@ -1104,7 +1104,7 @@
           "z": 9,
           "shape": "Circle",
           "range": 6.3,
-          "damage": 4.19,
+          "damage": 5.65,
           "interval": 2.3,
           "hp": 75
         },
@@ -1113,7 +1113,7 @@
           "z": 2,
           "shape": "ConePositiveZ",
           "range": 5.2,
-          "damage": 3.31,
+          "damage": 4.5,
           "interval": 2.05,
           "hp": 60
         },
@@ -1122,7 +1122,7 @@
           "z": 11,
           "shape": "NegativeX",
           "range": 7.6,
-          "damage": 5.03,
+          "damage": 6.8,
           "interval": 3.7,
           "hp": 68
         }

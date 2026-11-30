@@ -273,7 +273,7 @@ namespace Team5.Rebuild.Presentation
             var camera = Camera.main;
             if (ShowTutorialLabels)
             {
-                exitText.text = sim.IsSquadReadyToCapture
+                exitText.text = sim.CaptainTrainingRequired ? "EXIT  •  USE CALL BACKUP" : sim.IsSquadReadyToCapture
                     ? (sim.IsPaused ? "EXIT  •  PAUSED" : $"EXIT  •  {Mathf.CeilToInt(progress * 100)}%")
                     : "EXIT  •  STAY INSIDE 2s";
                 if (visibility > .001f) Place(startText, camera, start);

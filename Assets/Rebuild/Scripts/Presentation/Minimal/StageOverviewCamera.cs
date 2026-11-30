@@ -1,4 +1,5 @@
 using Team5.Rebuild.Session;
+using Team5.Rebuild.World;
 using Team5.Rebuild.Presentation.LegacyUI;
 using Team5.Rebuild.Simulation;
 using UnityEngine;
@@ -18,9 +19,7 @@ namespace Team5.Rebuild.Presentation
         private Vector3 overviewPosition, velocity;
         private Quaternion rotation;
         private float zoomVelocity;
-        private BattleSimulation previousSimulation;
         private LevelOneTutorial legacyTutorial;
-        private ClickMoveTutorial clickTutorial;
         public const float Pitch = 50f;
         public void Configure(Bounds bounds, BattlePresentation presentation)
         {
@@ -29,12 +28,46 @@ namespace Team5.Rebuild.Presentation
         private void Start()
         {
             if(BattleSceneFlow.IsPreviewScene(gameObject.scene)) { enabled=false; return; }
-            view=GetComponent<Camera>(); CaptureOverview();
+            view=GetComponent<Camera>();
+            var oldFollow=GetComponent<Level3SquadCamera>();
+            if(oldFollow!=null) oldFollow.enabled=false;
+            RebuildBattlefield(); CaptureOverview();
             if(owner!=null && owner.Session!=null)
             {
                 legacyTutorial=owner.Session.GetComponent<LevelOneTutorial>();
-                clickTutorial=owner.Session.GetComponent<ClickMoveTutorial>();
             }
+        }
+        private void RebuildBattlefield()
+        {
+            if(owner==null || owner.Session==null || owner.Session.Grid==null || owner.Session.Route==null || !owner.Session.UsesTacticalRoad) return;
+            var session=owner.Session;
+            var route=session.Route.CaptureTopCenters();
+            var found=false;
+            foreach(var c in session.Grid.SceneCells)
+            {
+                if(c==null || !c.gameObject.activeInHierarchy || !session.IsMovementSurface(c)) continue;
+                var b=new Bounds(c.TopCenter+Vector3.up*.65f,new Vector3(1f,1.3f,1f));
+                if(!found){battlefield=b;found=true;}else battlefield.Encapsulate(b);
+            }
+            if(!found)return;
+            for(int i=0;i<session.Towers.Count;i++)
+            {
+                var t=session.Towers[i]; if(t==null||!t.HasValidConfiguration)continue;
+                var d=session.CaptureTowerDefinition(t,i+1,route);
+                var b=SquadCombatRules.AreaBounds(d.Position,d.Area,d.Range,d.AttackWidth);
+                b.Encapsulate(new Bounds(d.Position+Vector3.up*1.2f,new Vector3(1.6f,2.8f,1.6f)));
+                battlefield.Encapsulate(b);
+            }
+            foreach(var r in gameObject.scene.GetRootGameObjects())
+                foreach(var t in r.GetComponentsInChildren<OpenStageThreat>(true))
+                {
+                    var e=new Vector3(t.Radius,.85f,t.Radius);
+                    if(t.Kind==OpenStageThreat.ThreatKind.Boulder)
+                        e+=new Vector3(Mathf.Abs(t.RollDirection.x),0,Mathf.Abs(t.RollDirection.z))*TacticalTrapDefinition.BoulderHalfLength;
+                    var b=new Bounds(t.GroundCenter+Vector3.up*.65f,e*2);
+                    battlefield.Encapsulate(b);
+                }
+            battlefield.Expand(new Vector3(1.8f,0,1.8f));
         }
         private void CaptureOverview()
         {
@@ -50,10 +83,9 @@ namespace Team5.Rebuild.Presentation
             { velocity=Vector3.zero; zoomVelocity=0; return; }
             if(Mathf.Abs(view.aspect-fittedAspect)>.001f) CaptureOverview();
             var sim=owner.Session.Simulation;
-            if(sim!=previousSimulation) { previousSimulation=sim; CaptureOverview(); }
             var overview=Keyboard.current!=null && Keyboard.current.tabKey.isPressed;
             overview|=sim==null || sim.AliveCount==0 || sim.Outcome!=BattleOutcome.Running || !sim.ContinuousMovementEnabled ||
-                owner.GetComponent<SiegeRamFleet>()?.IsPlanning==true || (clickTutorial!=null && clickTutorial.IsActive);
+                owner.GetComponent<SiegeRamFleet>()?.IsPlanning==true;
             // At 1x-3x playback the camera remains a real-time, damped dolly; pause freezes tracking.
             if(!overview && sim.IsPaused) return;
             var aspect=Mathf.Max(.25f,view.aspect);
@@ -63,12 +95,10 @@ namespace Team5.Rebuild.Presentation
             if(!overview)
             {
                 var focus=sim.SquadReferencePosition;
-                var ahead=sim.SquadDestination-focus; ahead.y=0;
-                if(sim.IsSquadMoving && ahead.sqrMagnitude>.01f) focus+=Vector3.ClampMagnitude(ahead,1.4f);
                 var worldOffset=focus-battlefield.center; worldOffset.y=0;
                 var cameraOffset=Quaternion.Inverse(rotation)*worldOffset;
-                var maxX=Mathf.Max(0,(overviewSize-localSize)*aspect*.88f);
-                var maxY=Mathf.Max(0,(overviewSize-localSize)*.80f);
+                var maxX=Mathf.Max(0,(overviewSize-targetSize)*aspect*.88f);
+                var maxY=Mathf.Max(0,(overviewSize-targetSize)*.80f);
                 cameraOffset.x=Mathf.Clamp(cameraOffset.x,-maxX,maxX);
                 cameraOffset.y=Mathf.Clamp(cameraOffset.y,-maxY,maxY);
                 // A small central dead zone eliminates back-and-forth corrections while dodging.
@@ -88,18 +118,26 @@ namespace Team5.Rebuild.Presentation
         { return Mathf.Clamp(current,target-margin,target+margin); }
         public static float LocalSize(float overview,float aspect)
         {
-            // Show roughly 25-28 world units horizontally at 16:9, with the next encounter in view.
-            return Mathf.Min(overview,Mathf.Max(7.8f,12.5f/Mathf.Max(.25f,aspect)));
+            // Fixed gameplay framing: roughly 33 world units horizontally at 16:9.
+            // Only explicit overview/inspection/planning or a viewport resize changes the lens.
+            return Mathf.Min(overview,Mathf.Max(9.2f,15f/Mathf.Max(.25f,aspect)));
         }
-        public static void Fit(Camera camera,Bounds bounds,float aspect)
+        private static Vector2 ProjectedExtents(Bounds bounds,Quaternion rotation)
         {
-            var rotation=Quaternion.Euler(Pitch,0,0); var inverse=Quaternion.Inverse(rotation);
+            var inverse=Quaternion.Inverse(rotation);
             float halfX=0,halfY=0;
             for(int x=-1;x<=1;x+=2) for(int y=-1;y<=1;y+=2) for(int z=-1;z<=1;z+=2)
             {
                 var p=inverse*Vector3.Scale(bounds.extents,new Vector3(x,y,z));
                 halfX=Mathf.Max(halfX,Mathf.Abs(p.x)); halfY=Mathf.Max(halfY,Mathf.Abs(p.y));
             }
+            return new Vector2(halfX,halfY);
+        }
+        public static void Fit(Camera camera,Bounds bounds,float aspect)
+        {
+            var rotation=Quaternion.Euler(Pitch,0,0);
+            var extents=ProjectedExtents(bounds,rotation);
+            var halfX=extents.x; var halfY=extents.y;
             aspect=Mathf.Max(.25f,aspect); camera.orthographic=true;
             camera.orthographicSize=Mathf.Max(halfY/.80f,halfX/(.88f*aspect),1f);
             var distance=Mathf.Max(30f,bounds.extents.magnitude+12f);
