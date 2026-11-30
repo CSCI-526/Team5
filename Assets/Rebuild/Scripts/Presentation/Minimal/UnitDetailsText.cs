@@ -20,10 +20,10 @@ namespace Team5.Rebuild.Presentation
                 if (LegendarySkillRules.HasActiveSkill(unit.Role))
                     text.AppendLine(FormattableString.Invariant($"Skill cooldown: {unit.SkillCooldownRemaining:0.0}s"));
             }
-            else text.AppendLine(FormattableString.Invariant($"Attack: {stats.Damage:0.##} ({stats.TowerDamageMultiplier:0.##}x vs Towers)"));
+            if (stats.Rarity != UnitRarity.Legendary || stats.Damage > 0) text.AppendLine(FormattableString.Invariant($"Attack: {stats.Damage:0.##} ({stats.TowerDamageMultiplier:0.##}x vs Towers)"));
             text.AppendLine(FormattableString.Invariant($"Defense: {stats.Defense * 100:0.##}% damage reduction"));
             text.AppendLine(FormattableString.Invariant($"Move speed: {unit.Speed:0.##} units/s"));
-            if (SquadCombatRules.CanAttackTowers(unit.Role))
+            if (SquadCombatRules.CanAttackTowers(unit.Role) && stats.Damage > 0)
             {
                 text.AppendLine(FormattableString.Invariant($"Attack range: {stats.Range:0.##}"));
                 text.AppendLine(FormattableString.Invariant($"Attack interval: {stats.AttackInterval:0.##} s"));

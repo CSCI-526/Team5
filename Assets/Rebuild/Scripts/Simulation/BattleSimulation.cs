@@ -218,7 +218,7 @@ namespace Team5.Rebuild.Simulation
                 caster.SkillCooldownRemaining <= 0.000001f;
         }
 
-        // All abilities are support-only. This is the authoritative activation path for UI and tests.
+        // Active skills remain separate from modest legendary basic attacks.
         // Time Lock requires a tower near the clicked ground position; other auras center on the caster.
         public bool TryUseLegendarySkill(int memberId, Vector3 targetPoint)
         {
@@ -259,6 +259,9 @@ namespace Team5.Rebuild.Simulation
                         if (!tower.IsAlive || (tower.Definition.IsWall && !tower.Definition.IsMinion) ||
                             HorizontalDistanceSquared(tower.Position, targetPoint) > LegendarySkillRules.FreezeRadius * LegendarySkillRules.FreezeRadius) continue;
                         tower.FrozenRemaining = Mathf.Max(tower.FrozenRemaining, LegendarySkillRules.FreezeTime(caster.Definition.Level));
+                        tower.FrostStacks = 0;
+                        tower.FrostStackRemaining = 0;
+                        tower.FrostRecoveryRemaining = Mathf.Max(tower.FrostRecoveryRemaining, tower.FrozenRemaining + LegendarySkillRules.FrostRecovery);
                         tower.TargetId = null;
                         affected++;
                     }
@@ -267,7 +270,7 @@ namespace Team5.Rebuild.Simulation
                     foreach (var ally in units)
                     {
                         if (!ally.IsAlive || ally.SquadId != caster.SquadId ||
-                            !SquadCombatRules.CanAttackTowers(ally.Role) ||
+                            !SquadCombatRules.CanAttackTowers(ally.Role) || SquadCombatRules.IsLegendaryRole(ally.Role) ||
                             HorizontalDistanceSquared(ally.Position, caster.Position) > LegendarySkillRules.RallyRadius * LegendarySkillRules.RallyRadius) continue;
                         ally.DamageBuffRemaining = Mathf.Max(ally.DamageBuffRemaining, LegendarySkillRules.RallyDuration);
                         ally.DamageBuffMultiplier = Mathf.Max(ally.DamageBuffMultiplier, LegendarySkillRules.RallyMultiplier(caster.Definition.Level));
@@ -306,7 +309,12 @@ namespace Team5.Rebuild.Simulation
         private void TickLegendaryEffects(float deltaTime)
         {
             foreach (var tower in towers)
+            {
                 tower.FrozenRemaining = Mathf.Max(0, tower.FrozenRemaining - deltaTime);
+                tower.FrostRecoveryRemaining = Mathf.Max(0, tower.FrostRecoveryRemaining - deltaTime);
+                tower.FrostStackRemaining = Mathf.Max(0, tower.FrostStackRemaining - deltaTime);
+                if (tower.FrostStackRemaining <= 0 || !tower.IsAlive) tower.FrostStacks = 0;
+            }
             foreach (var unit in units)
             {
                 unit.SkillCooldownRemaining = Mathf.Max(0, unit.SkillCooldownRemaining - deltaTime);
@@ -405,7 +413,15 @@ namespace Team5.Rebuild.Simulation
                 {
                     if (spawnedMembers.Contains(member.MemberId) || member.SpawnTime > time + 0.000001) continue;
                     spawnedMembers.Add(member.MemberId);
-                    var unit = new UnitState(member.MemberId, member.Unit,
+                    var spawnDefinition = member.Unit;
+                    if (captainTraining && member.Unit.Role == UnitRole.Captain && member.Unit.Level == 1)
+                    {
+                        // Keep the previously tuned tutorial encounter intact. Campaign Captains use the new HP.
+                        spawnDefinition = new UnitDefinition(16.5f, member.Unit.Speed, UnitRole.Captain,
+                            range: member.Unit.Range, attackInterval: member.Unit.AttackInterval,
+                            defense: member.Unit.Defense, rarity: member.Unit.Rarity, level: member.Unit.Level);
+                    }
+                    var unit = new UnitState(member.MemberId, spawnDefinition,
                         SampleAnchor(SpawnProgress(member.Unit.Speed)) + SquadCombatRules.Offset(member.SlotId),
                         1, SquadCombatRules.Slot(member.SlotId), SquadCombatRules.Offset(member.SlotId));
                     unit.RouteProgress = SpawnProgress(member.Unit.Speed);
@@ -669,7 +685,7 @@ namespace Team5.Rebuild.Simulation
         {
             if (!tower.IsAlive || tower.Definition.Damage <= 0 || (tower.Definition.IsWall && !tower.Definition.IsMinion)) { tower.TargetId = null; return; }
             if (tower.FrozenRemaining > 0) { tower.TargetId = null; return; }
-            tower.CooldownRemaining = Math.Max(0, tower.CooldownRemaining - deltaTime);
+            tower.CooldownRemaining = Math.Max(0, tower.CooldownRemaining - deltaTime * (1f - tower.FrostStacks * LegendarySkillRules.FrostSlowPerStack));
             tower.TargetId = null;
             if (tower.CooldownRemaining > 0.000001f) return;
 
@@ -755,7 +771,9 @@ namespace Team5.Rebuild.Simulation
 
         private void AttackTower(UnitState unit, float deltaTime)
         {
-            if (!unit.IsAlive || !SquadCombatRules.CanAttackTowers(unit.Role)) return;
+            if (!unit.IsAlive || !SquadCombatRules.CanAttackTowers(unit.Role) || unit.Definition.Damage <= 0) return;
+            // Training must demonstrate that the summoned attacker, not the Captain, fights.
+            if (captainTraining && unit.Role == UnitRole.Captain) return;
             if (unit.FrozenRemaining > 0) return;
             unit.AttackCooldown = Math.Max(0, unit.AttackCooldown - deltaTime);
             if (unit.AttackCooldown > 0.000001f) return;
@@ -782,7 +800,8 @@ namespace Team5.Rebuild.Simulation
                 TargetId = target.Id,
                 Position = unit.Position,
                 Damage = effectiveTowerDamage,
-                DamageType = unit.Definition.DamageType
+                DamageType = unit.Definition.DamageType,
+                IsFrostShot = unit.Role == UnitRole.Frostweaver
             });
         }
 
@@ -822,12 +841,30 @@ namespace Team5.Rebuild.Simulation
                 if (hit)
                 {
                     shot.IsActive = false;
-                    if (tower != null) DamageTower(shot.SourceId, tower, shot.Damage, shot.DamageType);
+                    if (tower != null)
+                    {
+                        DamageTower(shot.SourceId, tower, shot.Damage, shot.DamageType);
+                        if (shot.IsFrostShot && shot.Damage > 0) ApplyFrostHit(tower);
+                    }
                     else if (member != null) DamageUnit(shot.SourceId, member, shot.Damage, towerShot: true);
                 }
                 shot.Age += deltaTime;
                 if (shot.Age >= 5 || (shot.Straight && shot.Travel >= shot.Range)) shot.IsActive = false;
             }
+        }
+
+        private static void ApplyFrostHit(TowerState tower)
+        {
+            if (!tower.IsAlive || (tower.Definition.IsWall && !tower.Definition.IsMinion) ||
+                tower.FrozenRemaining > 0 || tower.FrostRecoveryRemaining > 0) return;
+            tower.FrostStacks++;
+            tower.FrostStackRemaining = LegendarySkillRules.FrostStackLifetime;
+            if (tower.FrostStacks < LegendarySkillRules.FrostHitsToFreeze) return;
+            tower.FrostStacks = 0;
+            tower.FrostStackRemaining = 0;
+            tower.FrozenRemaining = LegendarySkillRules.FrostPassiveFreeze;
+            tower.FrostRecoveryRemaining = LegendarySkillRules.FrostPassiveFreeze + LegendarySkillRules.FrostRecovery;
+            tower.TargetId = null;
         }
 
         private void DamageUnit(int sourceId, UnitState unit, float rawDamage, bool towerShot = false, bool ignoreDefense = false, bool ignoreBarrier = false)

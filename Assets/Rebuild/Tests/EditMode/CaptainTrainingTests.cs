@@ -100,7 +100,7 @@ namespace Team5.Rebuild.Tests
         public void TakingTheSafeSideOfTheRoadCannotBypassSummon()
         {
             // Even a harmless tower must not allow a player to finish without Call Backup.
-            var sim=Make(damage:0f);
+            var sim=Make(damage:.001f);
             Assert.That(sim.RequestMovement(new MovementRequest(At(22,6))),Is.True);
             for(int i=0;i<2500 && !sim.CaptainTrainingAwaitingSkill;i++)sim.Step(.02f);
             Assert.That(sim.CaptainTrainingAwaitingSkill,Is.True);

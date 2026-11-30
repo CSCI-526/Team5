@@ -10,7 +10,7 @@ namespace Team5.Rebuild.Presentation.LegacyUI
     // Old HealthBar palette and left-aligned fill, adapted to an overlay for the 3D scene.
     public sealed class LegacyHealthBars : MonoBehaviour
     {
-        private sealed class Bar { public RectTransform Root; public Image Fill; public TMP_Text PulseLabel, PlusLeft, PlusRight; public float Width, Height, Inset; }
+        private sealed class Bar { public RectTransform Root; public Image Fill; public TMP_Text PulseLabel, PlusLeft, PlusRight; public Image[] FrostIcons; public float Width, Height, Inset; }
         // Paint Squad pills: dark ink track, green to red fill.
         private static readonly Color backgroundColor = new Color(0.165f, 0.176f, 0.227f, 0.9f);
         private static readonly Color fullColor = LegacyUiKit.Green;
@@ -29,6 +29,8 @@ namespace Team5.Rebuild.Presentation.LegacyUI
         private readonly Dictionary<int, HealFeedback> healing = new Dictionary<int, HealFeedback>();
         private static readonly Color healGreen = new Color(.34f, 1f, .38f);
         private double lastSimTime;
+        private Texture2D frostTexture;
+        private Sprite frostSprite;
         private BattleSimulation simulation;
         private BattleSession session;
         private BattlePresentation presentation;
@@ -142,8 +144,76 @@ namespace Team5.Rebuild.Presentation.LegacyUI
                 var tower = simulation.Towers[i];
                 if (!towerBars.TryGetValue(tower.Id, out var bar))
                 { bar = Create("Tower HP " + tower.Id, 28, 3.5f, 0.6f); towerBars.Add(tower.Id, bar); }
-                Present(bar, tower.Position + Vector3.up * 1.5f, tower.Hp / tower.Definition.MaxHp, tower.IsAlive, camera, session.Towers[i].transform);
+                Transform towerModel = i < session.Towers.Count && session.Towers[i] != null ? session.Towers[i].transform : null;
+                Present(bar, tower.Position + Vector3.up * 1.5f, tower.Hp / tower.Definition.MaxHp, tower.IsAlive, camera, towerModel);
+                ShowFrost(bar, tower);
             }
+        }
+        // Draw a six-armed snowflake sprite in code so WebGL does not depend on
+        // a particular TMP font having a snowflake glyph or a new external asset.
+        private Sprite FrostSprite()
+        {
+            if (frostSprite != null) return frostSprite;
+            const int size = 64;
+            frostTexture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            frostTexture.name = "Frost stack snowflake";
+            frostTexture.filterMode = FilterMode.Bilinear;
+            var pixels = new Color32[size * size];
+            var arms = new List<Vector2>();
+            for (int i = 0; i < 6; i++)
+            {
+                var angle = i * Mathf.PI / 3f;
+                var d = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+                var n = new Vector2(-d.y, d.x);
+                arms.Add(Vector2.zero); arms.Add(d * 24f);
+                arms.Add(d * 15f); arms.Add(d * 20f + n * 7f);
+                arms.Add(d * 15f); arms.Add(d * 20f - n * 7f);
+            }
+            for (int y = 0; y < size; y++) for (int x = 0; x < size; x++)
+            {
+                var p = new Vector2(x - 31.5f, y - 31.5f);
+                var distance = float.MaxValue;
+                for (int k = 0; k < arms.Count; k += 2)
+                {
+                    var a = arms[k]; var v = arms[k+1] - a;
+                    distance = Mathf.Min(distance, Vector2.Distance(p, a + v * Mathf.Clamp01(Vector2.Dot(p-a,v)/v.sqrMagnitude)));
+                }
+                if (distance <= 2.7f) pixels[y*size+x] = new Color32(224, 253, 255, 255);
+                else if (distance <= 5.2f) pixels[y*size+x] = new Color32(15, 65, 108, 255);
+            }
+            frostTexture.SetPixels32(pixels); frostTexture.Apply();
+            frostSprite = Sprite.Create(frostTexture, new Rect(0,0,size,size), new Vector2(.5f,.5f));
+            return frostSprite;
+        }
+        private void ShowFrost(Bar bar, TowerState tower)
+        {
+            var frozen = tower.IsAlive && tower.FrozenRemaining > 0;
+            var count = !tower.IsAlive ? 0 : frozen ? LegendarySkillRules.FrostHitsToFreeze : tower.FrostStacks;
+            if (count <= 0 && bar.FrostIcons == null) return;
+            if (bar.FrostIcons == null)
+            {
+                bar.FrostIcons = new Image[LegendarySkillRules.FrostHitsToFreeze];
+                for (int i=0; i<bar.FrostIcons.Length; i++)
+                {
+                    var icon = LegacyUiKit.CreateImage(bar.Root, "Frost stack " + (i+1), Vector2.zero, new Vector2(10f,10f), Color.white);
+                    icon.sprite = FrostSprite();
+                    icon.preserveAspect = true;
+                    bar.FrostIcons[i] = icon;
+                }
+            }
+            for (int i=0; i<bar.FrostIcons.Length; i++)
+            {
+                var icon = bar.FrostIcons[i];
+                icon.gameObject.SetActive(i < count);
+                if (i >= count) continue;
+                icon.rectTransform.anchoredPosition = new Vector2((i - (count - 1)*.5f)*9f, bar.Height*.5f + 6f);
+                icon.color = frozen ? Color.white : new Color(.55f,.91f,1f,1f);
+            }
+        }
+        private void OnDestroy()
+        {
+            if (frostSprite != null) Destroy(frostSprite);
+            if (frostTexture != null) Destroy(frostTexture);
         }
         private static TMP_Text HealText(Bar bar, string name, float size)
         {

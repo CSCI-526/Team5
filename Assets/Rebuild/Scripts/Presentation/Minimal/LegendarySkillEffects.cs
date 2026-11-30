@@ -72,7 +72,6 @@ namespace Team5.Rebuild.Presentation
             ink = art.Glow(Color.white,null);
             frostRune = art.Glow(new Color(.72f,.96f,1f,.78f),art.Frost);
             sim.LegendarySkillUsed += Cast;
-            sim.TowerDamaged += TowerHit;
         }
         private void Cast(UnitRole role,int member,Vector3 position)
         {
@@ -82,15 +81,6 @@ namespace Team5.Rebuild.Presentation
                 case UnitRole.Frostweaver: AddBurst(position,LegendarySkillRules.FreezeRadius,Ice); break;
                 case UnitRole.Warcaller: AddBurst(position,LegendarySkillRules.RallyRadius,Rally); break;
                 case UnitRole.Aegis: AddBurst(position,LegendarySkillRules.BarrierRadius,Ward); break;
-            }
-        }
-        private void TowerHit(TowerDamageEvent hit)
-        {
-            foreach(var unit in sim.Units)
-            {
-                if(unit.Id!=hit.MemberId || unit.Role!=UnitRole.Captain) continue;
-                foreach(var tower in sim.Towers)
-                    if(tower.Id==hit.TowerId) { AddBurst(tower.Position,1.7f,Gold); return; }
             }
         }
         private void AddBurst(Vector3 point,float radius,Color color)
@@ -231,7 +221,7 @@ namespace Team5.Rebuild.Presentation
         private void Clear()
         { ClearMarks();Release(effects);effects=null;art?.Dispose();art=null; }
         private void DetachSimulation()
-        { if(sim!=null){sim.LegendarySkillUsed-=Cast;sim.TowerDamaged-=TowerHit;}sim=null; }
+        { if(sim!=null){sim.LegendarySkillUsed-=Cast;}sim=null; }
         private void Unbind()
         { if(session!=null)session.SimulationCreated-=Rebind;DetachSimulation();Clear(); }
         private void OnDisable()=>Unbind();

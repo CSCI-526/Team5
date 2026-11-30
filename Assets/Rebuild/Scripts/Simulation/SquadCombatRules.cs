@@ -51,13 +51,13 @@ namespace Team5.Rebuild.Simulation
             { UnitRole.Attack,     new RoleBaseStats(maxHp: 4.5f, damage: 1.4f, range: 2.8f, interval: 0.9f, towerDamageMultiplier: 1.5f) },
             { UnitRole.Tank,       new RoleBaseStats(maxHp: 11.0f, defense: 0.20f) },
             { UnitRole.Heal,       new RoleBaseStats(maxHp: 3.5f, heal: 0.35f) },
-            { UnitRole.Captain,    new RoleBaseStats(maxHp: 11.0f, defense: 0.05f, range: 2.5f, interval: 1.05f) },
+            { UnitRole.Captain,    new RoleBaseStats(maxHp: 5.0f, damage: .60f, defense: 0.05f, range: 2.8f, interval: 1.6f) },
             { UnitRole.Sniper,     new RoleBaseStats(maxHp: 3.2f, damage: 1.6f, range: 4.5f, interval: 2.5f, towerDamageMultiplier: 1.85f) },
             { UnitRole.Vanguard,   new RoleBaseStats(maxHp: 7.0f, damage: 1.1f, range: 2.5f, interval: 1.05f, defense: 0.05f, towerDamageMultiplier: 1.35f) },
             { UnitRole.Demolisher, new RoleBaseStats(maxHp: 5.0f, damage: 1.8f, range: 2.5f, interval: 1.15f, defense: 0.10f, towerDamageMultiplier: 2.25f) },
-            { UnitRole.Frostweaver, new RoleBaseStats(maxHp: 9.0f, defense: 0.025f) },
-            { UnitRole.Warcaller,   new RoleBaseStats(maxHp: 10.0f, defense: 0.025f) },
-            { UnitRole.Aegis,       new RoleBaseStats(maxHp: 11.0f, defense: 0.08f) }
+            { UnitRole.Frostweaver, new RoleBaseStats(maxHp: 4.0f, damage: .45f, defense: 0.025f, range: 4.0f, interval: 1.35f) },
+            { UnitRole.Warcaller,   new RoleBaseStats(maxHp: 4.5f, damage: .55f, defense: 0.025f, range: 3.0f, interval: 1.5f) },
+            { UnitRole.Aegis,       new RoleBaseStats(maxHp: 5.5f, damage: .40f, defense: 0.08f, range: 2.8f, interval: 1.65f) }
         };
 
         // Shared summon rarity table. Keep this in the dependency-free simulation layer
@@ -92,7 +92,7 @@ namespace Team5.Rebuild.Simulation
 
         public static bool CanAttackTowers(UnitRole role) =>
             role == UnitRole.Attack ||
-            role == UnitRole.Sniper || role == UnitRole.Vanguard || role == UnitRole.Demolisher;
+            role == UnitRole.Sniper || role == UnitRole.Vanguard || role == UnitRole.Demolisher || IsLegendaryRole(role);
 
         // Legendary value is in its unique active skill, not a huge passive combat stat multiplier.
         public static float RarityMultiplier(UnitRarity rarity) => rarity switch

@@ -144,10 +144,11 @@ namespace Team5.Rebuild.Presentation.LegacyUI
             if (marking) Fly(simulation, now, (float)now, true);
             if (simulation.Outcome != BattleOutcome.Running) { Reset(); return; }
             if (post.IsFrozen) return;
+            var chilledDelta = simulated * (1f - post.Tower.RuntimeState.FrostStacks * LegendarySkillRules.FrostSlowPerStack);
             // BombInterval is launch-to-launch; flight time is part of it.
             if (wasMarking)
             {
-                cooldown = Mathf.Max(0f, cooldown - simulated);
+                cooldown = Mathf.Max(0f, cooldown - chilledDelta);
                 return;
             }
             targets.Clear();
@@ -157,7 +158,7 @@ namespace Team5.Rebuild.Presentation.LegacyUI
             if (targets.Count == 0)
             {
                 engaged = false;
-                cooldown = Mathf.Max(0f, cooldown - simulated);
+                cooldown = Mathf.Max(0f, cooldown - chilledDelta);
                 return;
             }
             if (!engaged)
@@ -165,7 +166,7 @@ namespace Team5.Rebuild.Presentation.LegacyUI
                 engaged = true;
                 cooldown = Mathf.Max(cooldown, MinionRules.BombFirstDelay);
             }
-            cooldown -= simulated;
+            cooldown -= chilledDelta;
             if (cooldown > 0f) return;
             if (MinionBombRules.PickTarget(targets, origin, MinionRules.BombReach, MinionRules.BombRadius, out var target) <= 0) return;
             // PickTarget returns a ground position from living squad members.

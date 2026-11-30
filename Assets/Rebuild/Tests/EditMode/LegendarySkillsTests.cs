@@ -21,16 +21,88 @@ namespace Team5.Rebuild.Tests
         }
 
         [Test]
-        public void CaptainAndThreeSupportsAreLegendaryAndNeverAutoAttack()
+        public void CaptainAndThreeSupportsHaveModestBasicAttacksAndLessHpThanTank()
         {
             foreach (var role in new[] { UnitRole.Captain, UnitRole.Frostweaver, UnitRole.Warcaller, UnitRole.Aegis })
             {
                 var unit = SquadCombatRules.Create(role);
                 Assert.That(unit.Rarity, Is.EqualTo(UnitRarity.Legendary));
-                Assert.That(unit.Damage, Is.Zero);
-                Assert.That(SquadCombatRules.CanAttackTowers(role), Is.False);
+                Assert.That(unit.Damage, Is.GreaterThan(0f));
+                Assert.That(SquadCombatRules.CanAttackTowers(role), Is.True);
+                Assert.That(unit.MaxHp, Is.LessThan(SquadCombatRules.Create(UnitRole.Tank).MaxHp));
+                var attacker = SquadCombatRules.Create(UnitRole.Attack);
+                Assert.That(unit.Damage / unit.AttackInterval, Is.LessThan(attacker.Damage * attacker.TowerDamageMultiplier / attacker.AttackInterval));
             }
             Assert.Throws<ArgumentException>(() => SquadCombatRules.Create(UnitRole.Attack, UnitRarity.Legendary));
+        }
+
+        private static BattleSimulation FrostBattle(bool minion = false, float range = 3f)
+        {
+            var sim = new BattleSimulation(new BattleDefinition(
+                new[] { Vector3.zero, new Vector3(100,0,0) },
+                new[] { new TowerDefinition(9, new Vector3(range,0,0), 5, .001f, 1, TargetRule.Nearest,
+                    maxHp: 1000, isMinion: minion) },
+                new[] { new MemberSpawnDefinition(1,4,SquadCombatRules.Create(UnitRole.Frostweaver)) }));
+            sim.EnableManualMovement();
+            return sim;
+        }
+        private static void Tick(BattleSimulation sim, float seconds)
+        { for (var i=0; i<Mathf.RoundToInt(seconds/.02f); i++) sim.Step(.02f); }
+
+        [TestCase(false)] [TestCase(true)]
+        public void FourActualColdHitsFreezeHostileTargetAndRecoveryPreventsLockdown(bool minion)
+        {
+            var sim = FrostBattle(minion); var tower = sim.Towers[0];
+            Tick(sim,.02f);
+            Assert.That(sim.Projectiles.Any(p => p.IsFrostShot), Is.True);
+            Assert.That(tower.FrostStacks, Is.Zero, "Launching is not hitting");
+            Tick(sim,.6f); Assert.That(tower.FrostStacks, Is.EqualTo(1));
+            Tick(sim,1.35f); Assert.That(tower.FrostStacks, Is.EqualTo(2));
+            Tick(sim,1.35f); Assert.That(tower.FrostStacks, Is.EqualTo(3));
+            Tick(sim,1.35f); Assert.That(tower.FrozenRemaining, Is.GreaterThan(0));
+            Assert.That(tower.FrostStacks, Is.Zero);
+            var hp = tower.Hp; Tick(sim,2.6f);
+            Assert.That(tower.FrozenRemaining, Is.Zero);
+            Assert.That(tower.FrostRecoveryRemaining, Is.GreaterThan(0));
+            Assert.That(tower.FrostStacks, Is.Zero);
+            Assert.That(tower.Hp, Is.LessThan(hp), "Cold shots still deal damage during recovery");
+        }
+
+        [Test]
+        public void FrostStacksAndProjectileTypeSurviveCheckpointAndPause()
+        {
+            var sim = FrostBattle(); Tick(sim,.6f);
+            sim = sim.CaptureCheckpoint().Restore();
+            var tower = sim.Towers[0]; Assert.That(tower.FrostStacks, Is.EqualTo(1));
+            var time = tower.FrostStackRemaining;
+            sim.SetPaused(true); Tick(sim,3f);
+            Assert.That(tower.FrostStackRemaining, Is.EqualTo(time));
+            sim.SetPaused(false); Tick(sim,1.35f);
+            Assert.That(tower.FrostStacks, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void LeavingAttackRangeLetsFrostStacksExpire()
+        {
+            var sim = FrostBattle(); Tick(sim,.6f);
+            Assert.That(sim.Towers[0].FrostStacks, Is.EqualTo(1));
+            sim.SetPaused(true);
+            Assert.That(sim.TrySetManualRoute(new[] {Vector3.zero, new Vector3(-6,0,0)}), Is.True);
+            sim.SetPaused(false); Tick(sim,9f);
+            Assert.That(sim.Towers[0].FrostStacks, Is.Zero);
+            Assert.That(sim.Towers[0].FrozenRemaining, Is.Zero);
+        }
+
+        [Test]
+        public void ActiveFreezeClearsChillAndDoesNotGetShortenedByBasicAttacks()
+        {
+            var sim = FrostBattle(); Tick(sim,.6f);
+            Assert.That(sim.Towers[0].FrostStacks, Is.EqualTo(1));
+            Assert.That(sim.TryUseLegendarySkill(1,sim.Towers[0].Position), Is.True);
+            Assert.That(sim.Towers[0].FrostStacks, Is.Zero);
+            Tick(sim,1.5f);
+            Assert.That(sim.Towers[0].FrozenRemaining, Is.GreaterThan(2.8f));
+            Assert.That(sim.Towers[0].FrostStacks, Is.Zero);
         }
 
         [Test]

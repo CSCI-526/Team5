@@ -62,7 +62,7 @@ namespace Team5.Rebuild.Presentation.LegacyUI
         public static string ShortDescription(UnitRole role) => role switch
         {
             UnitRole.Captain => "Formation skill / unique",
-            UnitRole.Frostweaver => "Click map: freeze towers",
+            UnitRole.Frostweaver => "4 cold hits freeze enemy",
             UnitRole.Warcaller => "Boost ally tower damage",
             UnitRole.Aegis => "Block 2 hits per ally",
             UnitRole.Tank => "Heavy frontline shield",

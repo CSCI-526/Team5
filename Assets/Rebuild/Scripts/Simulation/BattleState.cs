@@ -61,6 +61,9 @@ namespace Team5.Rebuild.Simulation
         public Vector3 Position { get; internal set; }
         public float CooldownRemaining { get; internal set; }
         public float FrozenRemaining { get; internal set; }
+        public int FrostStacks { get; internal set; }
+        public float FrostStackRemaining { get; internal set; }
+        public float FrostRecoveryRemaining { get; internal set; }
         public int? TargetId { get; internal set; }
         public float Hp { get; internal set; }
         public bool IsAlive => Hp > 0;
@@ -79,6 +82,7 @@ namespace Team5.Rebuild.Simulation
         public int SourceId { get; internal set; }
         public ProjectileTargetKind TargetKind { get; internal set; }
         public AttackDamageType DamageType { get; internal set; }
+        public bool IsFrostShot { get; internal set; }
         public int TargetId { get; internal set; }
         public int SquadId { get; internal set; } = 1;
         public Vector3 Position { get; internal set; }
