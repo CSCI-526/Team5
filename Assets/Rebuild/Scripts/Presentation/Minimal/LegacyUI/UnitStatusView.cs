@@ -25,11 +25,19 @@ namespace Team5.Rebuild.Presentation.LegacyUI
         private Camera view;
         private bool sorted;
 
-        public void Bind(BattleSession owner, MinionMaterials shared)
+        // Status visuals belong to the battle presentation, not to any enemy type.
+        // Own the materials so destroying or disabling MinionField cannot affect them.
+        public void Bind(BattleSession owner)
         {
-            if (owner == null || shared == null) return;
+            if (owner == null) return;
+            if (session == owner && effects != null && shatter != null)
+            {
+                Rebind(owner.Simulation);
+                return;
+            }
+            ClearResources();
             session = owner;
-            materials = shared;
+            materials = new MinionMaterials();
             effects = new GameObject("Unit Status").transform;
             effects.SetParent(transform, false);
             shellMaterial = materials.Glow(MinionPalette.IceShell, materials.Facets);
@@ -130,6 +138,30 @@ namespace Team5.Rebuild.Presentation.LegacyUI
         {
             ReleaseAll();
             if (shatter != null) shatter.Clear();
+            bound = null;
+            presentation = null;
         }
+
+        private void ClearResources()
+        {
+            ReleaseAll();
+            spare.Clear();
+            if (shatter != null) shatter.Clear();
+            shatter = null;
+            if (effects != null)
+            {
+                effects.gameObject.SetActive(false);
+                Destroy(effects.gameObject);
+            }
+            effects = null;
+            materials?.Dispose();
+            materials = null;
+            session = null;
+            bound = null;
+            presentation = null;
+            view = null;
+        }
+
+        private void OnDestroy() => ClearResources();
     }
 }

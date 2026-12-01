@@ -645,7 +645,7 @@ namespace Team5.Rebuild.Presentation.LegacyUI
                     stats.Add(("VS TOWERS", $"x{unit.TowerDamageMultiplier:0.##}"));
             }
             if (unit.Defense > 0) stats.Add(("DEF", $"{unit.Defense * 100:0}%"));
-            if (unit.Role == UnitRole.Heal) stats.Add(("HEAL", $"{unit.HealPerSecond:0.##}/s"));
+            if (unit.Role == UnitRole.Heal) stats.Add(("HEAL", $"{unit.HealFractionPerPulse * 100f:0.#}%/2s"));
             return stats;
         }
 

@@ -10,7 +10,7 @@ namespace Team5.Rebuild.Presentation
     {
         public const float LookScale = 2f;
         private const int HealRingSegments = 48;
-        private const float HealNeighborRadius = 1.45f; // Covers all 8 neighboring slots in the 3x3 squad
+        private const float HealNeighborRadius = SquadCombatRules.HealRadiusInSlots; // Whole squad from any slot
         private const float LevelBadgeWidth = 32f;
         private const float LevelBadgeToUnitWidth = 0.6f;
 

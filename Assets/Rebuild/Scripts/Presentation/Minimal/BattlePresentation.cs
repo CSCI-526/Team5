@@ -33,6 +33,7 @@ namespace Team5.Rebuild.Presentation
         private BattleUnitInspection inspection;
         private WallOcclusionView wallOcclusion;
         private HealingCombatEffects healingEffects;
+        private LegacyUI.UnitStatusView unitStatus;
         private RectTransform levelBadgeLayer;
         private TacticalRoadView tacticalRoad;
         public BattleSession Session => session;
@@ -81,6 +82,10 @@ namespace Team5.Rebuild.Presentation
             healingEffects = GetComponent<HealingCombatEffects>();
             if (healingEffects == null) healingEffects = gameObject.AddComponent<HealingCombatEffects>();
             healingEffects.enabled = true;
+            unitStatus = GetComponent<LegacyUI.UnitStatusView>();
+            if (unitStatus == null) unitStatus = gameObject.AddComponent<LegacyUI.UnitStatusView>();
+            unitStatus.Bind(session);
+            unitStatus.enabled = true;
             wallOcclusion = GetComponent<WallOcclusionView>();
             if (wallOcclusion == null) wallOcclusion = gameObject.AddComponent<WallOcclusionView>();
             wallOcclusion.Bind(this);
@@ -117,6 +122,7 @@ namespace Team5.Rebuild.Presentation
         {
             var skillEffects = GetComponent<LegendarySkillEffects>();
             if (skillEffects != null) skillEffects.enabled = false;
+            if (unitStatus != null) unitStatus.enabled = false;
             if (tacticalRoad != null) tacticalRoad.gameObject.SetActive(false);
             var movementView = GetComponent<ContinuousMovementView>();
             if (movementView != null) movementView.enabled = false;

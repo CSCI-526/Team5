@@ -37,12 +37,13 @@ namespace Team5.Rebuild.Simulation
 
     public static class SquadCombatRules
     {
-        public const float Speed = 0.75f; // Faster traversal keeps rebuilt 20-35 tile stages below two minutes.
+        public const float Speed = 0.75f;
         public const float AttackInterval = 1f;
         public const float AttackRange = 2.5f;
         public const float ProjectileSpeed = 8f;
         public const float HealInterval = 2f;
-        public const float HealAmount = 0.4f;
+        public const float HealRadiusInSlots = 2.95f; // Opposite 3x3 corners are sqrt(8) slots apart.
+        public const float HealAmount = 0.4f; // Legacy flat-heal API; not used in squad combat.
         public const float LevelStatGrowth = 0.15f;
 
         // Modular role table including new offensive/hybrid units and tower-breaker multipliers
@@ -166,10 +167,32 @@ namespace Team5.Rebuild.Simulation
             );
         }
 
+        // Percent of the recipient's maximum HP per two-second pulse, not a flat
+        // amount or a multiplier on the healer's own HP. Cap high/debug levels.
+        public static float HealFractionPerPulse(UnitRarity rarity, int level)
+        {
+            var growth = Mathf.Max(0, level - 1) * .005f;
+            return rarity switch
+            {
+                UnitRarity.Common => Mathf.Min(.055f, .025f + growth),
+                UnitRarity.Rare => Mathf.Min(.075f, .04f + growth),
+                UnitRarity.Epic => Mathf.Min(.10f, .06f + growth),
+                _ => 0f // Unique legendary supports are not healer units.
+            };
+        }
+
         public static Vector2Int Slot(int id) => new Vector2Int(id % 3, id / 3);
         public static Vector3 Offset(int id) => new Vector3(id % 3 - 1, 0, id / 3 - 1);
         public static bool AreNeighbors(int first, int second) =>
             first != second && Math.Abs(first % 3 - second % 3) <= 1 && Math.Abs(first / 3 - second / 3) <= 1;
+
+        public static bool IsInHealingRange(int first, int second)
+        {
+            if (first < 0 || first >= 9 || second < 0 || second >= 9 || first == second) return false;
+            var dx = first % 3 - second % 3;
+            var dz = first / 3 - second / 3;
+            return dx * dx + dz * dz <= HealRadiusInSlots * HealRadiusInSlots;
+        }
 
         public const float ConeHalfAngleDegrees = 38f;
         public static bool IsCircle(AttackArea area) => area == AttackArea.Circle;

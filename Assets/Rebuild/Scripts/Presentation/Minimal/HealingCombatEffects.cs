@@ -169,7 +169,7 @@ namespace Team5.Rebuild.Presentation
         {
             var t = Mathf.Clamp01(p.Age / CastDuration);
             // Travel quickly, then linger at the edge. Bright for most of the pulse.
-            var radius = Mathf.Lerp(.26f * spacing, 1.45f * spacing, Mathf.SmoothStep(0, 1, Mathf.Clamp01(t / .78f)));
+            var radius = Mathf.Lerp(.26f * spacing, SquadCombatRules.HealRadiusInSlots * spacing, Mathf.SmoothStep(0, 1, Mathf.Clamp01(t / .78f)));
             var fade = 1f - Mathf.SmoothStep(.65f, 1f, t);
             var width = Mathf.Lerp(.22f, .15f, t);
             // Raised above road decals; dark edge provides contrast on pale ground.

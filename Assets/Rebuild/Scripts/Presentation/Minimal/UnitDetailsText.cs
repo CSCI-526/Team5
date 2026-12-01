@@ -31,8 +31,8 @@ namespace Team5.Rebuild.Presentation
             }
             if (unit.Role == UnitRole.Heal)
             {
-                text.AppendLine(FormattableString.Invariant($"Healing: {stats.HealPerSecond * SquadCombatRules.HealInterval:0.##} HP / {SquadCombatRules.HealInterval:0.##} s"));
-                text.AppendLine("Heal range: 8 neighboring slots");
+                text.AppendLine(FormattableString.Invariant($"Healing: {stats.HealFractionPerPulse * 100f:0.#}% ally max HP / {SquadCombatRules.HealInterval:0.##} s"));
+                text.AppendLine("Heal range: entire squad (except self)");
             }
             if (unit.DamageBuffRemaining > 0)
                 text.AppendLine(FormattableString.Invariant($"Battle Cry: {unit.DamageBuffMultiplier:0.00}x ({unit.DamageBuffRemaining:0.0}s)"));

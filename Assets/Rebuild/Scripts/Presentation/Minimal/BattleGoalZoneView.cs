@@ -32,6 +32,11 @@ namespace Team5.Rebuild.Presentation
         private readonly List<Renderer> hiddenBeacons = new List<Renderer>();
         private BattleSimulation last;
 
+        // Recording fixtures keep the logical spawn zone but never render its marker.
+        private bool HideRecordingStart => session != null &&
+            (session.GetComponent<RecordingBattleView>() != null ||
+             session.gameObject.scene.path.StartsWith("Assets/Rebuild/Scenes/Recording/", System.StringComparison.OrdinalIgnoreCase));
+
         private bool ShowTutorialLabels => session != null && session.DisplayedLevelNumber == 1;
 
         public void Bind(BattleSession value)
@@ -244,7 +249,7 @@ namespace Team5.Rebuild.Presentation
                 last = sim;
                 startDepartedAt = -1d;
                 previousProgress = previousRingProgress = -1f;
-                Draw(startRing, start, sim.StartZoneRadius, 1f, .045f);
+                Draw(startRing, start, sim.StartZoneRadius, HideRecordingStart ? 0f : 1f, .045f);
                 Draw(exitRing, goal, sim.GoalZoneRadius, 1f, .055f);
                 DrawGateway(goal, sim.GoalZoneRadius);
             }
@@ -266,7 +271,7 @@ namespace Team5.Rebuild.Presentation
             fillRing.widthMultiplier = .19f + .065f * pulse;
             Tint(fillRing, accent);
             Tint(captureSurface, new Color(1f, .82f, .20f, .15f + .12f * pulse));
-            var visibility = StartVisibility(sim, start);
+            var visibility = HideRecordingStart ? 0f : StartVisibility(sim, start);
             startRing.enabled = visibility > .001f;
             Tint(startRing, new Color(StartColor.r, StartColor.g, StartColor.b, visibility));
             startLabelFade.alpha = visibility;

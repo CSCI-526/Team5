@@ -62,7 +62,13 @@ namespace Team5.Rebuild.World
                 if (child.name == "Muzzle Opening" || child.name == "Muzzle Rim" || child.name == "Cannon Barrel")
                 { muzzle = child; if (child.name == "Muzzle Opening") break; }
             if (muzzle == null) return;
-            var local = transform.InverseTransformPoint(muzzle.position); local.y = 0;
+            // The standard cannon head can swivel in play mode. Its parent retains the
+            // authored -X direction, so retries/checkpoints must not read its animated muzzle.
+            var housing = muzzle.parent != null ? muzzle.parent.Find("Cannon Housing") : null;
+            var local = housing != null && muzzle.parent.Find("Muzzle Opening") != null
+                ? transform.InverseTransformDirection(muzzle.parent.TransformDirection(Vector3.left))
+                : transform.InverseTransformPoint(muzzle.position);
+            local.y = 0;
             if (local.sqrMagnitude < .0001f) return;
             var angle = Vector3.SignedAngle(local, desired, Vector3.up);
             transform.rotation = Quaternion.Euler(0, angle, 0);
@@ -104,3 +110,5 @@ namespace Team5.Rebuild.World
         }
     }
 }
+
+

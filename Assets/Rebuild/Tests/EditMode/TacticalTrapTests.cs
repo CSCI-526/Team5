@@ -51,6 +51,36 @@ namespace Team5.Rebuild.Tests
             Advance(sim, .4f); Assert.That(unit.Position, Is.EqualTo(pos));
             Advance(sim, 1.5f); Assert.That(unit.Position.x, Is.GreaterThan(pos.x));
         }
+        [TestCase(UnitRole.Tank)] [TestCase(UnitRole.Attack)] [TestCase(UnitRole.Aegis)]
+        public void MeteorDealsFixedMaxHpDamageRegardlessOfArmorOrBarrier(UnitRole role)
+        {
+            var sim = Setup(TacticalTrapKind.Meteor, role); var unit = sim.Units[0];
+            if (role == UnitRole.Aegis) Assert.That(sim.TryUseLegendarySkill(1, At(0)), Is.True);
+            var charges = unit.BarrierHits;
+            Advance(sim, 2.1f);
+            Assert.That(unit.Hp, Is.EqualTo(unit.MaxHp).Within(.0001f));
+            Advance(sim, .10f);
+            Assert.That(unit.Hp, Is.EqualTo(unit.MaxHp * .45f).Within(.0001f));
+            Advance(sim, .75f);
+            Assert.That(unit.Hp, Is.EqualTo(unit.MaxHp * .35f).Within(.0001f));
+            if (role == UnitRole.Aegis) Assert.That(unit.BarrierHits, Is.EqualTo(charges));
+            Advance(sim, .75f);
+            Assert.That(unit.Hp, Is.EqualTo(unit.MaxHp * .25f).Within(.0001f));
+        }
+        [Test]
+        public void PulseRecoveryIsHalvedWithoutShorteningWarning()
+        {
+            var sim = Setup(TacticalTrapKind.Pulse); var trap = sim.TacticalTraps[0];
+            Assert.That(trap.Definition.Recovery, Is.EqualTo(4f));
+            Assert.That(trap.Definition.WarningSeconds, Is.EqualTo(1.65f));
+            Advance(sim, 2.4f);
+            Assert.That(trap.Phase, Is.EqualTo(TacticalTrapPhase.Recovering));
+            Advance(sim, 4f);
+            Assert.That(trap.Phase, Is.EqualTo(TacticalTrapPhase.Warning));
+            Assert.That(sim.Units[0].Hp, Is.EqualTo(sim.Units[0].MaxHp * .85f).Within(.0001f));
+            Advance(sim, 1.7f);
+            Assert.That(sim.Units[0].Hp, Is.EqualTo(sim.Units[0].MaxHp * .70f).Within(.0001f));
+        }
         [Test]
         public void MeteorBurnsOnlyWhileInsideFieldAndExpires()
         {

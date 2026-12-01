@@ -689,6 +689,24 @@ namespace Team5.Rebuild.Simulation
             tower.TargetId = null;
             if (tower.CooldownRemaining > 0.000001f) return;
 
+            // A flame stream is a fixed cone, not a homing projectile. Each damage tick
+            // samples the actual current positions; leaving the cone immediately stops damage.
+            if (FlamethrowerRules.IsFlame(tower.Definition))
+            {
+                var hitAny = false;
+                foreach (var unit in units)
+                {
+                    if (!unit.IsAlive || !SquadCombatRules.Contains(unit.Position - tower.Position,
+                        tower.Definition.Area, tower.Definition.Range, tower.Definition.AttackWidth)) continue;
+                    hitAny = true;
+                    tower.TargetId = unit.Id;
+                    TowerAttacked?.Invoke(new TowerAttackEvent(tower, unit));
+                    DamageUnit(tower.Id, unit, tower.Definition.Damage, towerShot: true);
+                }
+                if (hitAny) tower.CooldownRemaining = tower.Definition.AttackInterval;
+                return;
+            }
+
             // AOE Tower Mode: hits ALL living units inside its coverage area simultaneously
             if (tower.Definition.IsAoe)
             {
@@ -701,7 +719,7 @@ namespace Team5.Rebuild.Simulation
                     hitAny = true;
                     tower.TargetId = unit.Id;
                     TowerAttacked?.Invoke(new TowerAttackEvent(tower, unit));
-                    if (Objective == BattleObjective.DefendGoal)
+                    if (Objective == BattleObjective.DefendGoal || SquadCombatRules.IsLaser(tower.Definition.Area))
                     {
                         DamageUnit(tower.Id, unit, tower.Definition.Damage, towerShot: true);
                     }
@@ -744,7 +762,11 @@ namespace Team5.Rebuild.Simulation
             if (target == null) return;
             tower.TargetId = target.Id; tower.CooldownRemaining = tower.Definition.AttackInterval;
             TowerAttacked?.Invoke(new TowerAttackEvent(tower, target));
-            if (Objective == BattleObjective.DefendGoal) DamageUnit(tower.Id, target, tower.Definition.Damage, towerShot: true);
+            // Laser is a hitscan beam: damage and the beam event share the same simulation step.
+            // Target was already checked against the fixed narrow lane above. Preserve its
+            // single-target rule, shield interception, armor and cooldown. No invisible shot.
+            if (Objective == BattleObjective.DefendGoal || SquadCombatRules.IsLaser(tower.Definition.Area))
+                DamageUnit(tower.Id, target, tower.Definition.Damage, towerShot: true);
             else projectiles.Add(new ProjectileState
             {
                 Id = ++projectileSequence,
@@ -754,7 +776,7 @@ namespace Team5.Rebuild.Simulation
                 Position = tower.Position,
                 Origin = tower.Position,
                 Damage = tower.Definition.Damage,
-                Straight = SquadCombatRules.IsLaser(tower.Definition.Area),
+                Straight = false,
                 Direction = SquadCombatRules.Direction(tower.Definition.Area),
                 Range = tower.Definition.Range,
                 Width = tower.Definition.AttackWidth
@@ -956,8 +978,8 @@ namespace Team5.Rebuild.Simulation
                 HealerPulsed?.Invoke(healer.Id);
                 foreach (var member in units)
                 {
-                    if (!member.IsAlive || member.SquadId != healer.SquadId || !SquadCombatRules.AreNeighbors(healer.SlotId, member.SlotId)) continue;
-                    var amount = Math.Min(member.MaxHp - member.Hp, healer.Definition.HealPerSecond * SquadCombatRules.HealInterval);
+                    if (!member.IsAlive || member.SquadId != healer.SquadId || !SquadCombatRules.IsInHealingRange(healer.SlotId, member.SlotId)) continue;
+                    var amount = Math.Min(member.MaxHp - member.Hp, member.MaxHp * healer.Definition.HealFractionPerPulse);
                     if (amount <= 0) continue;
                     member.Hp += amount; UnitHealed?.Invoke(new HealEvent(healer.Id, member, amount));
                 }

@@ -52,7 +52,7 @@ namespace Team5.Rebuild.Presentation.LegacyUI
             var value = isLegendary ? "ACTIVE"
                 : isAttacker ? $"{stats.Damage:0.##}"
                 : role == UnitRole.Tank ? $"{stats.Defense * 100:0}%"
-                : $"{stats.HealPerSecond:0.##}/s";
+                : $"{stats.HealFractionPerPulse * 100f:0.#}%/2s";
 
             BuildStat(panel, key, value, -76);
             BuildStat(panel, "HP", $"{stats.MaxHp:0.##}", -104);
@@ -66,7 +66,7 @@ namespace Team5.Rebuild.Presentation.LegacyUI
             UnitRole.Warcaller => "Boost ally tower damage",
             UnitRole.Aegis => "Block 2 hits per ally",
             UnitRole.Tank => "Heavy frontline shield",
-            UnitRole.Heal => "Heals 8 neighbors",
+            UnitRole.Heal => "Heals entire squad",
             UnitRole.Sniper => "Long-range tower hunter",
             UnitRole.Vanguard => "Armored bruiser / ATK+DEF",
             UnitRole.Demolisher => "2.25x Siege DMG vs Towers",
@@ -77,7 +77,7 @@ namespace Team5.Rebuild.Presentation.LegacyUI
         {
             UnitRole.Attack => "A steady tower breaker with fast attacks and 1.5x damage against towers. Place it where it can fire while tougher teammates take the hits.",
             UnitRole.Tank => "High health and damage reduction help this unit absorb incoming fire. Protect teammates through positioning. It cannot attack or taunt enemies.",
-            UnitRole.Heal => "Heals teammates in the eight neighboring formation slots every 2 seconds. Cannot heal itself. A central position lets it cover more allies.",
+            UnitRole.Heal => $"Restores {unit.HealFractionPerPulse * 100f:0.#}% of each other teammate's max HP every 2 seconds, from any formation slot. Cannot heal itself.",
             UnitRole.Sniper => "The longest attack range in the squad, with powerful shots and 1.85x damage against towers. Its low health makes safe positioning essential.",
             UnitRole.Vanguard => "An armored fighter that combines damage reduction with tower attacks. Useful in positions that need to absorb damage while helping break towers.",
             UnitRole.Demolisher => "A siege specialist dealing 2.25x damage against towers. Its attacks hit one tower at a time. Keep it protected and within range to make the most of its damage.",

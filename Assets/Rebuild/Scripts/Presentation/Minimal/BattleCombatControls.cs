@@ -36,7 +36,7 @@ namespace Team5.Rebuild.Presentation
 
             foreach (var shot in sim.Projectiles)
             {
-                if (!shot.IsActive)
+                if (!shot.IsActive || IsLaserProjectile(sim, shot))
                 {
                     if (shots.TryGetValue(shot.Id, out var old))
                     {
@@ -95,6 +95,19 @@ namespace Team5.Rebuild.Presentation
                     }
                 }
             }
+        }
+
+        // Laser damage still travels through the simulation's straight-lane projectile.
+        // SpecialTowerAttackEffects draws its beam; never draw a duplicate purple sphere.
+        private static bool IsLaserProjectile(BattleSimulation sim, ProjectileState shot)
+        {
+            // Unit attacks use a separate target kind, even if a unit shares a tower's ID.
+            if (shot.TargetKind != ProjectileTargetKind.FormationSlot) return false;
+            var index = shot.SourceId - 1;
+            if (index < 0 || index >= sim.Towers.Count) return false;
+            var tower = sim.Towers[index];
+            return tower.Id == shot.SourceId && !tower.Definition.IsWall &&
+                SquadCombatRules.IsLaser(tower.Definition.Area);
         }
 
         private void ClearVisuals()

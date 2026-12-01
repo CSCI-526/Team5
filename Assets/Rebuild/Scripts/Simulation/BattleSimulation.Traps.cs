@@ -21,6 +21,10 @@ namespace Team5.Rebuild.Simulation
         public readonly float Radius, Damage, Recovery;
         public const float BoulderHalfLength = 3.35f;
         public const float PulseMaxHpFraction = .15f;
+        public const float MeteorImpactMaxHpFraction = .55f;
+        public const float MeteorBurnMaxHpFraction = .10f;
+        public const float MeteorBurnInterval = .75f;
+        public const float PulseRecoveryMultiplier = .5f;
         public float WarningSeconds => Kind == TacticalTrapKind.Boulder ? 2.8f : Kind == TacticalTrapKind.Meteor ? 2.15f : Kind == TacticalTrapKind.Pulse ? 1.65f : 1.45f;
         public float ActiveSeconds => Kind == TacticalTrapKind.Boulder ? 1.8f : Kind == TacticalTrapKind.Meteor ? 4.5f : Kind == TacticalTrapKind.Pulse ? .60f : .45f;
         public float TriggerRadius => Kind == TacticalTrapKind.Boulder ? 3.3f : Radius + .75f;
@@ -33,7 +37,7 @@ namespace Team5.Rebuild.Simulation
                 !BattleNumbers.Finite(radius) || radius <= 0 || !BattleNumbers.Finite(damage) || damage <= 0 ||
                 !BattleNumbers.Finite(recovery) || recovery <= 0 || !BattleNumbers.Finite(direction) || direction.sqrMagnitude < .01f)
                 throw new ArgumentException("Invalid tactical trap definition.");
-            Id = id; Kind = kind; Center = center; Radius = radius; Damage = damage; Recovery = recovery; Direction = direction.normalized;
+            Id = id; Kind = kind; Center = center; Radius = radius; Damage = damage; Recovery = kind == TacticalTrapKind.Pulse ? recovery * PulseRecoveryMultiplier : recovery; Direction = direction.normalized;
         }
     }
 
@@ -45,7 +49,7 @@ namespace Team5.Rebuild.Simulation
         public float Progress => Mathf.Clamp01(Elapsed / (Phase == TacticalTrapPhase.Warning ? Definition.WarningSeconds :
             Phase == TacticalTrapPhase.Active ? Definition.ActiveSeconds : Phase == TacticalTrapPhase.Recovering ? Definition.Recovery : 1f));
         public Vector3 BoulderPosition => Vector3.Lerp(Definition.BoulderStart, Definition.BoulderEnd, Progress);
-        internal float NextBurn = .75f;
+        internal float NextBurn = TacticalTrapDefinition.MeteorBurnInterval;
         internal readonly HashSet<int> Hit = new HashSet<int>();
         internal TacticalTrapState(TacticalTrapDefinition definition) { Definition = definition; }
         internal TacticalTrapState Copy()
@@ -96,14 +100,14 @@ namespace Team5.Rebuild.Simulation
                         else if (d.Kind == TacticalTrapKind.Meteor)
                         {
                             while (trap.NextBurn <= trap.Elapsed + .00001f && trap.NextBurn <= duration)
-                            { HitTrapCircle(d, false, true); trap.NextBurn += .75f; }
+                            { HitTrapCircle(d, false, true); trap.NextBurn += TacticalTrapDefinition.MeteorBurnInterval; }
                         }
                     }
                     if (trap.Elapsed + .00001f < duration) break;
                     trap.Elapsed = 0;
                     if (trap.Phase == TacticalTrapPhase.Warning)
                     {
-                        trap.Phase = TacticalTrapPhase.Active; trap.NextBurn = .75f; trap.Hit.Clear();
+                        trap.Phase = TacticalTrapPhase.Active; trap.NextBurn = TacticalTrapDefinition.MeteorBurnInterval; trap.Hit.Clear();
                         if (d.Kind == TacticalTrapKind.Boulder) HitBoulder(trap, d.BoulderStart, d.BoulderStart);
                         else HitTrapCircle(d, d.Kind == TacticalTrapKind.Freeze, false);
                     }
@@ -124,8 +128,15 @@ namespace Team5.Rebuild.Simulation
                         ignoreDefense: true, ignoreBarrier: true);
                     continue;
                 }
+                if (d.Kind == TacticalTrapKind.Meteor)
+                {
+                    // Fixed percent of MAX health, regardless of armor or barrier, just like pulse.
+                    var fraction = burn ? TacticalTrapDefinition.MeteorBurnMaxHpFraction : TacticalTrapDefinition.MeteorImpactMaxHpFraction;
+                    DamageUnit(d.Id, unit, unit.MaxHp * fraction, ignoreDefense: true, ignoreBarrier: true);
+                    continue;
+                }
                 var warded = unit.BarrierRemaining > 0 && unit.BarrierHits > 0;
-                var damage = freeze ? d.Damage + unit.MaxHp * .03f : burn ? d.Damage * .22f + unit.MaxHp * .025f : d.Damage + unit.MaxHp * .075f;
+                var damage = freeze ? d.Damage + unit.MaxHp * .03f : d.Damage + unit.MaxHp * .075f;
                 DamageUnit(d.Id, unit, damage);
                 if (freeze && !warded && unit.IsAlive) unit.FrozenRemaining = Mathf.Max(unit.FrozenRemaining, 1.35f);
             }

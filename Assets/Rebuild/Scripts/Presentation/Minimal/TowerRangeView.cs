@@ -68,12 +68,14 @@ namespace Team5.Rebuild.Presentation
             if (!active) return;
 
             var isLaser = SquadCombatRules.IsLaser(definition.Area);
+            var isFlame = FlamethrowerRules.IsFlame(definition);
             var baseColor = isLaser
                 ? new Color(.97f, .20f, .18f)
+                : isFlame ? new Color(1f, .25f, .10f)
                 : definition.IsAoe ? new Color(1f, .54f, .18f) : new Color(.13f, .57f, 1f);
-            var fillColor = new Color(baseColor.r, baseColor.g, baseColor.b, isLaser ? .20f : .105f);
-            var borderColor = new Color(baseColor.r, baseColor.g, baseColor.b, isLaser ? .96f : .84f);
-            border.widthMultiplier = isLaser ? .085f : .065f;
+            var fillColor = new Color(baseColor.r, baseColor.g, baseColor.b, isLaser ? .20f : isFlame ? .18f : .105f);
+            var borderColor = new Color(baseColor.r, baseColor.g, baseColor.b, isLaser || isFlame ? .96f : .84f);
+            border.widthMultiplier = isLaser || isFlame ? .085f : .065f;
             if (fillMaterial.HasProperty("_BaseColor")) fillMaterial.SetColor("_BaseColor", fillColor);
             if (fillMaterial.HasProperty("_Color")) fillMaterial.SetColor("_Color", fillColor);
             if (borderMaterial.HasProperty("_BaseColor")) borderMaterial.SetColor("_BaseColor", borderColor);

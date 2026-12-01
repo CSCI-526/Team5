@@ -22,6 +22,8 @@ namespace Team5.Rebuild.Presentation.LegacyUI
         private TowerBurst[] bursts = new TowerBurst[0];
         private TowerBountyLabel[] labels = new TowerBountyLabel[0];
         private TowerBody[] byId = new TowerBody[0];
+        private TurretAim[] turretAims = new TurretAim[0];
+        private double lastAimTime;
         private Transform[] minionLooks = new Transform[0];
         private float[] lastSplash = new float[0];
         private int nextSplash;
@@ -95,14 +97,17 @@ namespace Team5.Rebuild.Presentation.LegacyUI
             pending.Clear();
             HidePools();
             foreach (var body in bodies.Values) body.Restore();
+            RestoreAim();
             byId = new TowerBody[0];
             minionLooks = new Transform[0];
             lastSplash = new float[0];
             if (next == null) return;
             bound = next;
+            lastAimTime = next.ElapsedTime;
             var towers = session.Towers;
             var size = Math.Max(towers.Count, next.Towers.Count) + 1;
             byId = new TowerBody[size];
+            turretAims = new TurretAim[size];
             minionLooks = new Transform[size];
             lastSplash = new float[size];
             for (var i = 0; i < size; i++) lastSplash[i] = float.NegativeInfinity;
@@ -125,8 +130,16 @@ namespace Team5.Rebuild.Presentation.LegacyUI
                     bodies.Add(tower, body);
                 }
                 byId[id] = body;
+                if (id <= next.Towers.Count)
+                {
+                    var state = next.Towers[id - 1];
+                    // Flame heads swivel inside their fixed attack cone. Other AOE reactors and lasers stay fixed.
+                    if (FlamethrowerRules.IsFlame(state.Definition) || (!state.Definition.IsAoe && !SquadCombatRules.IsLaser(state.Definition.Area)))
+                        turretAims[id] = TurretAim.TryCreate(tower);
+                }
                 if (id <= next.Towers.Count && !next.Towers[id - 1].IsAlive) body.Kill(TowerFeedbackRules.AwayFrom(body.Base, body.Base, Eye()), false);
             }
+            next.TowerAttacked += OnTowerAttacked;
             next.TowerDamaged += OnTowerDamaged;
             next.TowerDestroyed += OnTowerDestroyed;
             next.TowerDied += OnTowerDied;
@@ -135,10 +148,23 @@ namespace Team5.Rebuild.Presentation.LegacyUI
         private void Unbind()
         {
             if (bound == null) return;
+            bound.TowerAttacked -= OnTowerAttacked;
             bound.TowerDamaged -= OnTowerDamaged;
             bound.TowerDestroyed -= OnTowerDestroyed;
             bound.TowerDied -= OnTowerDied;
             bound = null;
+        }
+
+        private void OnTowerAttacked(TowerAttackEvent shot)
+        {
+            if (shot.TowerId > 0 && shot.TowerId < turretAims.Length)
+                turretAims[shot.TowerId]?.Track(shot.UnitId);
+        }
+
+        private void RestoreAim()
+        {
+            foreach (var aim in turretAims) aim?.Restore();
+            turretAims = new TurretAim[0];
         }
 
         private void OnTowerDamaged(TowerDamageEvent damage)
@@ -214,6 +240,8 @@ namespace Team5.Rebuild.Presentation.LegacyUI
             var facing = view != null ? view.transform.rotation * FlatToCamera : FlatToCamera;
             Drain(eye);
             var states = bound != null ? bound.Towers : null;
+            var aimDelta = bound != null ? Mathf.Clamp((float)(bound.ElapsedTime - lastAimTime), 0f, .12f) : 0f;
+            if (bound != null) lastAimTime = bound.ElapsedTime;
             for (var id = 1; id < byId.Length; id++)
             {
                 var body = byId[id];
@@ -222,6 +250,9 @@ namespace Team5.Rebuild.Presentation.LegacyUI
                 if (dead && !body.IsCollapsed) body.Kill(TowerFeedbackRules.AwayFrom(body.Base, body.Base, eye), false);
                 body.Advance(deltaTime);
                 body.Pose();
+                if (!dead && bound != null && !bound.IsPaused && bound.Outcome == BattleOutcome.Running &&
+                    id < turretAims.Length && id <= states.Count && states[id - 1].FrozenRemaining <= 0f)
+                    turretAims[id]?.Advance(bound, states[id - 1], aimDelta);
                 body.Paint(dead);
             }
             for (var i = 0; i < splashes.Length; i++) splashes[i].Tick(deltaTime, facing);
@@ -305,9 +336,116 @@ namespace Team5.Rebuild.Presentation.LegacyUI
             for (var i = 0; i < labels.Length; i++) labels[i].Hide();
         }
 
+        // The authored cannon is five sibling meshes. Rotate only these meshes around
+        // their common housing axis, leaving colliders, range geometry and base untouched.
+        // No reparenting, allocation per frame, or modifications to simulation state.
+        private sealed class TurretAim
+        {
+            private const float TurnSpeed = 720f;
+            private static readonly string[] PartNames = { "Cannon Housing", "Cannon Cap", "Cannon Barrel", "Muzzle Rim", "Muzzle Opening" };
+            private readonly Transform parent;
+            private readonly Transform[] parts;
+            private readonly Vector3[] positions;
+            private readonly Quaternion[] rotations;
+            private readonly Vector3 pivot, forward;
+            private float yaw;
+            private int targetId;
+
+            private TurretAim(Transform parent, Transform[] parts)
+            {
+                this.parent = parent;
+                this.parts = parts;
+                positions = new Vector3[parts.Length];
+                rotations = new Quaternion[parts.Length];
+                for (var i = 0; i < parts.Length; i++)
+                {
+                    positions[i] = parts[i].localPosition;
+                    rotations[i] = parts[i].localRotation;
+                }
+                pivot = positions[0];
+                forward = positions[4] - pivot;
+                forward.y = 0f;
+            }
+
+            public static TurretAim TryCreate(BattleTower tower)
+            {
+                foreach (var housing in tower.GetComponentsInChildren<Transform>(false))
+                {
+                    if (housing.name != PartNames[0] || housing.parent == null) continue;
+                    var parent = housing.parent;
+                    var parts = new Transform[PartNames.Length];
+                    var complete = true;
+                    for (var i = 0; i < parts.Length; i++)
+                    {
+                        parts[i] = parent.Find(PartNames[i]);
+                        if (parts[i] == null) { complete = false; break; }
+                    }
+                    if (!complete) continue;
+                    var aim = new TurretAim(parent, parts);
+                    if (aim.forward.sqrMagnitude > .0001f) return aim;
+                }
+                return null; // Unsupported models retain authored orientation.
+            }
+
+            public void Track(int unitId) => targetId = unitId;
+
+            private static bool InRange(TowerState tower, UnitState unit) => unit.IsAlive &&
+                SquadCombatRules.Contains(unit.Position - tower.Position, tower.Definition.Area,
+                    tower.Definition.Range, tower.Definition.AttackWidth);
+
+            public void Advance(BattleSimulation sim, TowerState tower, float delta)
+            {
+                if (parent == null || delta <= 0f) return;
+                UnitState target = FlamethrowerRules.IsFlame(tower.Definition)
+                    ? SpecialTowerAttackEffects.FlameTarget(sim, tower) : null;
+                if (FlamethrowerRules.IsFlame(tower.Definition) && target == null) return;
+                // TargetId is cleared during cooldown; remember the actual shot's target.
+                if (target == null) foreach (var unit in sim.Units)
+                    if (unit.Id == targetId && InRange(tower, unit)) { target = unit; break; }
+                if (target == null)
+                {
+                    targetId = 0;
+                    // Before the first shot (or after losing a target), anticipate the
+                    // exact same targeting priority as BattleSimulation.Attack.
+                    var bestDistance = float.MaxValue;
+                    foreach (var unit in sim.Units)
+                    {
+                        if (!InRange(tower, unit)) continue;
+                        var distance = (unit.Position - tower.Position).sqrMagnitude;
+                        var better = target == null || (tower.Definition.TargetRule == TargetRule.Nearest
+                            ? distance < bestDistance : unit.RouteProgress > target.RouteProgress ||
+                            (sim.Objective == BattleObjective.ReachGoal &&
+                            Mathf.Abs(unit.RouteProgress - target.RouteProgress) <= .001f && distance < bestDistance));
+                        if (better) { target = unit; bestDistance = distance; }
+                    }
+                }
+                if (target == null) return; // Hold the last heading when idle.
+                var direction = parent.InverseTransformPoint(target.Position) - pivot;
+                direction.y = 0f;
+                if (direction.sqrMagnitude <= .0001f) return;
+                var desired = Vector3.SignedAngle(forward, direction, Vector3.up);
+                yaw = Mathf.MoveTowardsAngle(yaw, desired, TurnSpeed * delta);
+                Apply(yaw);
+            }
+
+            private void Apply(float angle)
+            {
+                var turn = Quaternion.AngleAxis(angle, Vector3.up);
+                for (var i = 0; i < parts.Length; i++)
+                {
+                    if (parts[i] == null) continue;
+                    parts[i].localPosition = pivot + turn * (positions[i] - pivot);
+                    parts[i].localRotation = turn * rotations[i];
+                }
+            }
+
+            public void Restore() => Apply(0f);
+        }
+
         private void OnDestroy()
         {
             Unbind();
+            RestoreAim();
             if (session != null) session.SimulationCreated -= OnSimulationCreated;
             foreach (var body in bodies.Values) body.Restore();
             bodies.Clear();
@@ -315,3 +453,5 @@ namespace Team5.Rebuild.Presentation.LegacyUI
         }
     }
 }
+
+

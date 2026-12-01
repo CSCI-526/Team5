@@ -53,7 +53,15 @@ namespace Team5.Rebuild.Session
             var captured = tower.CaptureDefinition(id);
             // Campaign catalog now contains final combat stats. Only tune firing geometry;
             // do not multiply authored HP/damage a second time.
-            return UsesTacticalRoad && displayedLevelNumber >= 2 ? TacticalStageRules.Tune(captured, routePoints, displayedLevelNumber, applyStatScaling: false) : captured;
+            if (!UsesTacticalRoad || displayedLevelNumber < 2) return captured;
+            var tuned = TacticalStageRules.Tune(captured, routePoints, displayedLevelNumber, applyStatScaling: false);
+            // Existing late-game laser lanes and normal circular towers are untouched.
+            // Convert only the authored cone class; the same definition feeds combat and map preview.
+            if (!SquadCombatRules.IsCone(captured.Area)) return tuned;
+            var flame = FlamethrowerRules.FromAuthoredCone(tuned);
+            // Level 2 is the first flamethrower introduction, so keep it noticeably softer.
+            if (displayedLevelNumber == 2) flame = FlamethrowerRules.ScaleDamage(flame, .80f);
+            return flame;
         }
         public float ContinuousFormationSpacing => continuousFormationSpacing;
         public float ContinuousSoldierRadius => continuousSoldierRadius;
@@ -97,7 +105,6 @@ namespace Team5.Rebuild.Session
         internal void RestoreFailedAttempts(int count) => failedAttempts = Math.Max(0, count);
         private readonly List<BattleTower> runtimeTowers = new List<BattleTower>();
         private bool advancing;
-        private float activeBattleRealSeconds;
         public BattleGrid Grid => grid;
         public SceneRoute Route => route;
         // Unity leaves a null list entry when an authored tower is deleted from the Scene.
@@ -296,7 +303,6 @@ namespace Team5.Rebuild.Session
                 Debug.LogError("Battle configuration invalid:\n" + string.Join("\n", errors), this);
                 return;
             }
-            activeBattleRealSeconds = 0f;
             var next = new BattleSimulation(CaptureDefinition());
             if (continuousSquadMovement && displayedLevelNumber >= 2) next.EnableCampaignTankPressure();
             if (continuousSquadMovement) next.EnableContinuousMovement(continuousFormationSpacing, continuousSoldierRadius, compactSquadMovement, UsesTacticalRoad,
@@ -342,15 +348,7 @@ namespace Team5.Rebuild.Session
             SimulationCreated?.Invoke(Simulation);
         }
 
-        // All seven short stages use a 120-second real-play cap, excluding pauses and teaching holds.
-        private void Update()
-        {
-            if (BattleSceneFlow.IsTestRun || Simulation == null ||
-                Simulation.Outcome != BattleOutcome.Running || Simulation.IsBattleClockStopped) return;
-            activeBattleRealSeconds += Time.unscaledDeltaTime;
-            if (activeBattleRealSeconds >= 120f) Simulation.ForceTimeLimitDefeat();
-        }
-
+        // Stage time is recorded by the simulation and analytics, not a defeat condition.
         public void Advance(float deltaTime)
         {
             if (Simulation == null) throw new InvalidOperationException("Start the battle first.");
@@ -362,9 +360,6 @@ namespace Team5.Rebuild.Session
                 for (var i = 0; i < runtimeTowers.Count; i++)
                     if (runtimeTowers[i] != null) Simulation.SetTowerPosition(i + 1, runtimeTowers[i].transform.position);
                 Simulation.Step(deltaTime);
-                if (!BattleSceneFlow.IsTestRun &&
-                    Simulation.ElapsedTime >= 120f && Simulation.Outcome == BattleOutcome.Running)
-                    Simulation.ForceTimeLimitDefeat();
             }
             finally { advancing = false; }
         }

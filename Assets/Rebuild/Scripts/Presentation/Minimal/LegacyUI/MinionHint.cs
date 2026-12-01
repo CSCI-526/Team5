@@ -90,8 +90,8 @@ namespace Team5.Rebuild.Presentation.LegacyUI
             if (canvasRoot == null || left > 0f || shown.Contains(key)) return false;
             shown.Add(key);
             title.text = kind == TacticalTrapKind.Pulse ? "PULSE TRAP" : kind == TacticalTrapKind.Freeze ? "FREEZE TRAP" : kind == TacticalTrapKind.Meteor ? "METEOR TRAP" : "ROLLING BOULDER";
-            line.text = kind == TacticalTrapKind.Pulse ? "Dodge the pink ring: 15% max HP, bypasses armor and shields." : kind == TacticalTrapKind.Freeze ? "Move into the clear side lane before the blue ring fires." :
-                kind == TacticalTrapKind.Meteor ? "Move around the orange ring, or wait until the fire clears." :
+            line.text = kind == TacticalTrapKind.Pulse ? "Dodge the pink ring: 15% max HP. Rearms quickly; ignores shields." : kind == TacticalTrapKind.Freeze ? "Move into the clear side lane before the blue ring fires." :
+                kind == TacticalTrapKind.Meteor ? "Impact: 55% max HP. Fire: 10% per tick. Dodge the orange ring!" :
                 "Stop short of the yellow lane; cross after the rock passes!";
             if (shieldIcon != null) shieldIcon.gameObject.SetActive(false);
             if (targetIcon != null) targetIcon.gameObject.SetActive(kind == TacticalTrapKind.Boulder || kind == TacticalTrapKind.Pulse);

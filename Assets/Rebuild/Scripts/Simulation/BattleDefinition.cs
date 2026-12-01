@@ -27,7 +27,11 @@ namespace Team5.Rebuild.Simulation
         public float Range { get; }
         public float AttackInterval { get; }
         public float Defense { get; }
+        // Retained for older constructor callers and editor tooling. Runtime healing
+        // is based on the recipient's max HP, using HealFractionPerPulse instead.
         public float HealPerSecond { get; }
+        public float HealFractionPerPulse => Role == UnitRole.Heal
+            ? SquadCombatRules.HealFractionPerPulse(Rarity, Level) : 0f;
         public float TowerDamageMultiplier { get; }
         public AttackDamageType DamageType { get; }
 

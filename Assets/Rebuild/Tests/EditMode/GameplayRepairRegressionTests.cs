@@ -4,6 +4,8 @@ using System.Linq;
 using NUnit.Framework;
 using Team5.Rebuild.Presentation.LegacyUI;
 using Team5.Rebuild.Simulation;
+using Team5.Rebuild.Session;
+using System.Reflection;
 using UnityEngine;
 
 namespace Team5.Rebuild.Tests
@@ -13,6 +15,92 @@ namespace Team5.Rebuild.Tests
         private static Vector3 At(float x, float z = 0f) => new Vector3(x, .25f, z);
         private static MemberSpawnDefinition Captain() =>
             new MemberSpawnDefinition(1, 4, SquadCombatRules.Create(UnitRole.Captain));
+
+        [TestCase(0)] [TestCase(1)] [TestCase(2)] [TestCase(3)] [TestCase(4)]
+        [TestCase(5)] [TestCase(6)] [TestCase(7)] [TestCase(8)]
+        public void HealerCoversEveryOtherSquadSlot(int healerSlot)
+        {
+            var members = Enumerable.Range(0, 9).Select(slot => new MemberSpawnDefinition(slot + 1, slot,
+                SquadCombatRules.Create(slot == healerSlot ? UnitRole.Heal : UnitRole.Attack))).ToArray();
+            var sim = new BattleSimulation(new BattleDefinition(new[] { At(0), At(30) },
+                Array.Empty<TowerDefinition>(), members));
+            sim.EnableContinuousMovement(.96f, .2f);
+            sim.Step(.02f);
+            Assert.That(sim.Units.Count, Is.EqualTo(9));
+            Assert.That(sim.TryApplyEnvironmentalDamage(At(0), 10f, 1f), Is.True);
+            var before = sim.Units.ToDictionary(u => u.Id, u => u.Hp);
+            var restored = new HashSet<int>();
+            sim.UnitHealed += e => restored.Add(e.MemberId);
+            for (var i = 0; i < 105; i++) sim.Step(.02f);
+            Assert.That(restored.Count, Is.EqualTo(8));
+            foreach (var unit in sim.Units)
+            {
+                Assert.That(SquadCombatRules.IsInHealingRange(healerSlot, unit.SlotId), Is.EqualTo(unit.SlotId != healerSlot));
+                if (unit.SlotId == healerSlot) Assert.That(unit.Hp, Is.EqualTo(before[unit.Id]));
+                else Assert.That(unit.Hp, Is.GreaterThan(before[unit.Id]));
+            }
+        }
+
+        [TestCase(UnitRarity.Common, 1, .025f)]
+        [TestCase(UnitRarity.Common, 7, .055f)]
+        [TestCase(UnitRarity.Rare, 1, .04f)]
+        [TestCase(UnitRarity.Rare, 8, .075f)]
+        [TestCase(UnitRarity.Epic, 1, .06f)]
+        [TestCase(UnitRarity.Epic, 9, .10f)]
+        [TestCase(UnitRarity.Epic, 99, .10f)]
+        public void HealingScalesWithRecipientMaxHp(UnitRarity rarity, int level, float fraction)
+        {
+            var healer = SquadCombatRules.Create(UnitRole.Heal, rarity, level);
+            var members = new[] {
+                new MemberSpawnDefinition(1, 0, healer),
+                new MemberSpawnDefinition(2, 4, SquadCombatRules.Create(UnitRole.Sniper)),
+                new MemberSpawnDefinition(3, 8, SquadCombatRules.Create(UnitRole.Tank, UnitRarity.Epic, 4))
+            };
+            var sim = new BattleSimulation(new BattleDefinition(new[] { At(0), At(30) },
+                Array.Empty<TowerDefinition>(), members));
+            sim.EnableContinuousMovement(.96f, .2f);
+            sim.Step(.02f);
+            // Apply a large enough deficit to both allies, but do not kill the common sniper.
+            Assert.That(sim.TryApplyEnvironmentalDamage(At(0), 10f, 2f), Is.True);
+            // Give the high-HP tank a larger deficit to avoid overheal capping its expected amount.
+            var tank = sim.Units.Single(u => u.Id == 3);
+            Assert.That(sim.TryApplyEnvironmentalDamage(tank.Position, .25f, 15f), Is.True);
+            var before = sim.Units.ToDictionary(u => u.Id, u => u.Hp);
+            var events = new List<HealEvent>();
+            sim.UnitHealed += e => events.Add(e);
+            for (var i = 0; i < 105; i++) sim.Step(.02f);
+            Assert.That(healer.HealFractionPerPulse, Is.EqualTo(fraction).Within(.00001f));
+            Assert.That(events.Count, Is.EqualTo(2));
+            foreach (var unit in sim.Units)
+            {
+                var expected = unit.Id == 1 ? 0f : Mathf.Min(unit.MaxHp - before[unit.Id], unit.MaxHp * fraction);
+                Assert.That(unit.Hp - before[unit.Id], Is.EqualTo(expected).Within(.0001f));
+            }
+        }
+
+        [Test]
+        public void SessionDoesNotDefeatAfter120SimulationSeconds()
+        {
+            var host = new GameObject("Untimed stage regression");
+            try
+            {
+                var session = host.AddComponent<BattleSession>();
+                var sim = new BattleSimulation(new BattleDefinition(new[] { At(0), At(30) },
+                    Array.Empty<TowerDefinition>(), new[] { Captain() }));
+                sim.EnableContinuousMovement(.96f, .2f);
+                typeof(BattleSession).GetProperty(nameof(BattleSession.Simulation))
+                    .GetSetMethod(true).Invoke(session, new object[] { sim });
+                var lives = session.AttemptsRemaining;
+                for (var i = 0; i < 1250; i++) session.Advance(.1f);
+                Assert.That(sim.ElapsedTime, Is.GreaterThan(120));
+                Assert.That(sim.Outcome, Is.EqualTo(BattleOutcome.Running));
+                Assert.That(session.AttemptsRemaining, Is.EqualTo(lives));
+                // Actual combat defeat is still possible.
+                Assert.That(sim.TryApplyEnvironmentalDamage(At(0), 10f, 1000f), Is.True);
+                Assert.That(sim.Outcome, Is.EqualTo(BattleOutcome.Defeat));
+            }
+            finally { UnityEngine.Object.DestroyImmediate(host); }
+        }
 
         [TestCase(true)]
         [TestCase(false)]
