@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Team5.Rebuild.Presentation;
+using Team5.Rebuild.Presentation.LegacyUI;
 using Team5.Rebuild.Session;
 using Team5.Rebuild.Simulation;
 using UnityEditor;
@@ -52,9 +53,9 @@ namespace Team5.Rebuild.Editor
             var data = new SerializedObject(catalogs);
             var entries = data.FindProperty("entries");
             entries.arraySize = 2;
-            Fill(entries.GetArrayElementAtIndex(0), CharacterSet.PaintSquad, "Paint Squad", "Helmeted paint troopers",
+            Fill(entries.GetArrayElementAtIndex(0), CharacterSet.PaintSquad, "Helmeted paint troopers",
                 PaintSquadRoleVisualBuilder.CatalogPath, PaintSquadPreviewPath);
-            Fill(entries.GetArrayElementAtIndex(1), CharacterSet.Catgirl, "Catgirl", "The original anime squad",
+            Fill(entries.GetArrayElementAtIndex(1), CharacterSet.Catgirl, "The original anime squad",
                 CatgirlCatalogPath, CatgirlPreviewPath);
             data.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(catalogs);
@@ -62,10 +63,10 @@ namespace Team5.Rebuild.Editor
             Debug.Log("PAINT_SQUAD_CHARACTER_SETS built " + CatalogsPath);
         }
 
-        private static void Fill(SerializedProperty entry, CharacterSet set, string name, string tagline, string catalog, string preview)
+        private static void Fill(SerializedProperty entry, CharacterSet set, string tagline, string catalog, string preview)
         {
             entry.FindPropertyRelative("set").intValue = (int)set;
-            entry.FindPropertyRelative("displayName").stringValue = name;
+            entry.FindPropertyRelative("displayName").stringValue = CharacterSelectScreen.DefaultName(set);
             entry.FindPropertyRelative("tagline").stringValue = tagline;
             var visuals = AssetDatabase.LoadAssetAtPath<UnitRoleVisualSet>(catalog);
             if (visuals == null) throw new InvalidOperationException("Missing role catalog " + catalog);

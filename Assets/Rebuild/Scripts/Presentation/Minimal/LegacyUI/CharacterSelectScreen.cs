@@ -126,7 +126,7 @@ namespace Team5.Rebuild.Presentation.LegacyUI
 
         private static Color Accent(CharacterSet set) => set == CharacterSet.Catgirl ? LegacyUiKit.Hex(0xDB4793) : LegacyUiKit.Hex(0xDA4029);
 
-        public static string DefaultName(CharacterSet set) => set == CharacterSet.Catgirl ? "Catgirl" : "Paint Squad";
+        public static string DefaultName(CharacterSet set) => set == CharacterSet.Catgirl ? "Anime Squad" : "Paint Squad";
 
         public Button CardButton(CharacterSet set)
         {
