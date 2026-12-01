@@ -222,6 +222,95 @@ namespace Team5.Rebuild.Tests
             finally { UnityEngine.Random.state = random; }
         }
 
+        [TestCase(11)] [TestCase(29)] [TestCase(101)]
+        public void CaptainBackupsExpireWithoutChangingOwnedCardsOrCombatTotals(int seed)
+        {
+            var random = UnityEngine.Random.state;
+            try
+            {
+                UnityEngine.Random.InitState(seed);
+                var preparation = new SquadPreparation(new[] { Captain() });
+                Assert.That(preparation.TryAssign(1, 4), Is.True);
+                var deployment = preparation.CaptureDeployment();
+                var definition = new BattleDefinition(new[] { At(0), At(8) },
+                    Array.Empty<TowerDefinition>(), deployment, summonTier: 3);
+                var sim = new BattleSimulation(definition);
+                sim.EnableContinuousMovement(.86f, .18f, false, true);
+                sim.Step(.02f);
+                Assert.That(sim.TryUseLegendarySkill(1, At(0)), Is.True);
+                for (var i = 0; i < 200; i++) sim.Step(.1f);
+                Assert.That(sim.TryUseLegendarySkill(1, At(0)), Is.True);
+                var backup = sim.Units.Where(u => u.IsCaptainReinforcement).ToArray();
+                Assert.That(backup.Length, Is.EqualTo(2));
+                Assert.That(backup.All(u => u.IsBattleOnly && u.IsPresentOnBattlefield), Is.True);
+                Assert.That(preparation.Members.Count, Is.EqualTo(1));
+                Assert.That(sim.PlannedMembers.Count, Is.EqualTo(1));
+                Assert.That(sim.RequestMovement(new MovementRequest(At(8))), Is.True);
+                for (var i = 0; i < 2000 && sim.Outcome == BattleOutcome.Running; i++) sim.Step(.02f);
+                Assert.That(sim.Outcome, Is.EqualTo(BattleOutcome.Victory));
+                Assert.That(backup.All(u => u.IsRetired && !u.IsPresentOnBattlefield), Is.True);
+                Assert.That(sim.KilledCount, Is.Zero, "expiration is not a death");
+                Assert.That(sim.SpawnedCount, Is.EqualTo(3), "preserve final analytics");
+                Assert.That(sim.GetMemberAtSlot(backup[0].SlotId), Is.Null);
+                var next = new BattleSimulation(new BattleDefinition(new[] { At(0), At(8) },
+                    Array.Empty<TowerDefinition>(), preparation.CaptureDeployment()));
+                next.EnableContinuousMovement(.86f, .18f, false, true); next.Step(.02f);
+                Assert.That(next.Units.Count, Is.EqualTo(1));
+                Assert.That(next.Units.Any(u => u.IsCaptainReinforcement), Is.False);
+            }
+            finally { UnityEngine.Random.state = random; }
+        }
+
+        [Test]
+        public void ReinforcementIdCannotAliasDelayedOwnedMemberAndCheckpointKeepsOrigin()
+        {
+            var random = UnityEngine.Random.state;
+            try
+            {
+                var members = new[] { Captain(), new MemberSpawnDefinition(1000001, 8,
+                    SquadCombatRules.Create(UnitRole.Tank), 1f) };
+                var sim = new BattleSimulation(new BattleDefinition(new[] { At(0), At(20) },
+                    Array.Empty<TowerDefinition>(), members));
+                sim.EnableContinuousMovement(.86f, .18f, false, true); sim.Step(.02f);
+                Assert.That(sim.TryUseLegendarySkill(1, At(0)), Is.True);
+                var backup = sim.Units.Single(u => u.IsCaptainReinforcement);
+                Assert.That(backup.Id, Is.Not.EqualTo(1000001));
+                Assert.That(backup.SlotId, Is.Not.EqualTo(8));
+                var restored = sim.CaptureCheckpoint().Restore();
+                sim.CloseForReplacement();
+                Assert.That(backup.IsRetired, Is.True);
+                var time = sim.ElapsedTime; sim.Step(1f);
+                Assert.That(sim.ElapsedTime, Is.EqualTo(time));
+                Assert.That(sim.RequestMovement(new MovementRequest(At(4))), Is.False);
+                Assert.That(restored.Units.Single(u => u.IsCaptainReinforcement).IsRetired, Is.False);
+                for (var i = 0; i < 60; i++) restored.Step(.02f);
+                Assert.That(restored.Units.Select(u => u.Id).Distinct().Count(), Is.EqualTo(3));
+                Assert.That(restored.Units.Single(u => u.Id == 1000001).IsBattleOnly, Is.False);
+            }
+            finally { UnityEngine.Random.state = random; }
+        }
+
+        [Test]
+        public void CampaignAllyClearanceRejectsOverlappingDestinationsWithoutChangingObstacleRadius()
+        {
+            var sim = new BattleSimulation(new BattleDefinition(new[] { At(0), At(20) },
+                Array.Empty<TowerDefinition>(), new[] { Captain(), new MemberSpawnDefinition(2, 5,
+                    SquadCombatRules.Create(UnitRole.Tank)) }));
+            sim.EnableContinuousMovement(.86f, .18f, false, true); sim.Step(.02f);
+            var captain = sim.Units.Single(u => u.Id == 1);
+            var tank = sim.Units.Single(u => u.Id == 2);
+            Assert.That(captain.CollisionRadius, Is.EqualTo(.18f));
+            var toward = (captain.Position - tank.Position).normalized;
+            Assert.That(sim.RequestMovement(new MovementRequest(tank.Position + toward * .45f, captain.Id)), Is.False);
+            Assert.That(sim.RequestMovement(new MovementRequest(tank.Position + toward * .65f, captain.Id)), Is.True);
+            for (var i = 0; i < 100; i++)
+            {
+                sim.Step(.02f);
+                Assert.That(Vector3.Distance(captain.Position, tank.Position), Is.GreaterThanOrEqualTo(.54f));
+            }
+            Assert.That(sim.IsSquadMoving, Is.False);
+        }
+
         [Test]
         public void LobberPlacementRejectsOutOfReachRearPositionAndUsesNearerSide()
         {

@@ -38,7 +38,7 @@ namespace Team5.Rebuild.Simulation
         }
         public bool RequestMovement(MovementRequest request)
         {
-            if (stepping || continuous == null || Outcome != BattleOutcome.Running || PendingSpawnCount != 0 || !continuous.Request(request)) return false;
+            if (stepping || IsClosed || continuous == null || Outcome != BattleOutcome.Running || PendingSpawnCount != 0 || !continuous.Request(request)) return false;
             if (!IsSquadReadyToCapture) goalHoldElapsed = 0f;
             return true;
         }
@@ -55,6 +55,13 @@ namespace Team5.Rebuild.Simulation
             private readonly Dictionary<int, Travel> travels = new Dictionary<int, Travel>();
             private readonly float Spacing, Radius, SpeedMultiplier;
             public float FormationSpacing => Spacing;
+            // Road clearance and ally clearance serve different purposes. Keep the
+            // authored obstacle radius, but do not let wide formations collapse to .36m
+            // center spacing when their sprites meet at corners. Narrow/legacy modes
+            // keep their original clearance so single-cell corridors remain traversable.
+            private float AllyRadius => FollowRoadInFormation && !Compact && Spacing >= .8f
+                ? Mathf.Max(Radius, Mathf.Min(.27f, (Spacing - .01f) * .5f)) : Radius;
+            private float AllyClearance(UnitState other) => AllyRadius + Mathf.Max(AllyRadius, other.CollisionRadius) + .005f;
             // Keep the existing generous campaign capture radius despite the smaller formation.
             public float GoalZoneRadius => Mathf.Max(FollowRoadInFormation && Spacing >= .8f ? 1.66f : 1.1f,
                 Spacing * Mathf.Sqrt(2f) + Radius + .10f);
@@ -98,14 +105,17 @@ namespace Team5.Rebuild.Simulation
             }
             // Spawned reinforcements must fit a free formation slot at the CURRENT squad anchor.
             // This is checked before TrySpawnExtra creates a UnitState, so failed calls are harmless.
-            public bool CanSpawnInSlot(int slot)
+            public bool CanSpawnInSlot(int slot, Vector3 near)
             {
                 var position = Reference + SquadCombatRules.Offset(slot) * Spacing;
                 // Use the same conservative obstacle test as actual movement. In non-compact
                 // mode an empty slot may still be physically occupied during a turn or queue.
                 if (!Stand(position, Radius) || !Segment(position, position, Radius)) return false;
+                // A virtual reference can run ahead of a blocked soldier. Never teleport
+                // backup several tiles away from its summoner or through a wall.
+                if (Vector3.Distance(near, position) > Spacing * 3f + .01f || !Segment(near, position, Radius)) return false;
                 return Compact || sim.units.All(u => !u.IsAlive ||
-                    Vector3.Distance(u.Position, position) >= Radius + u.CollisionRadius + .005f);
+                    Vector3.Distance(u.Position, position) >= AllyClearance(u));
             }
 
             public bool JoinReinforcement(UnitState unit)
@@ -116,7 +126,10 @@ namespace Team5.Rebuild.Simulation
                 var squadMoving = referencePath.Count > 1 || travels.Any(t => t.Value.SquadCommand &&
                     sim.units.Any(u => u.Id == t.Key && u.IsAlive &&
                         (t.Value.Next < t.Value.Path.Count || (u.Position - t.Value.Goal).sqrMagnitude > .000001f)));
-                if (!squadMoving) return true;
+                if (!squadMoving)
+                    return Compact || sim.units.All(other => other == unit || !other.IsAlive ||
+                        !travels.TryGetValue(other.Id, out var active) ||
+                        Vector3.Distance(active.Goal, unit.Position) >= AllyClearance(other));
                 // Rebuild together, so the new member uses the same shared route stages and
                 // queue as the existing squad. Request commits only after ALL paths validate.
                 return Request(new MovementRequest(destination), preserveDestination: true);
@@ -156,7 +169,7 @@ namespace Team5.Rebuild.Simulation
                 for (var i = 0; i < goals.Length; i++)
                 {
                     if (!Stand(goals[i], Radius)) return;
-                    if (!Compact) for (var j = 0; j < i; j++) if (Vector3.Distance(goals[i], goals[j]) < Radius * 2 + .005f) return;
+                    if (!Compact) for (var j = 0; j < i; j++) if (Vector3.Distance(goals[i], goals[j]) < AllyRadius * 2 + .005f) return;
                 }
                 var forward = continueAfterReform ? FindPath(center, destination, Radius) : new List<Vector3>();
                 if (forward == null) return;
@@ -196,7 +209,7 @@ namespace Team5.Rebuild.Simulation
                     var yields = new Dictionary<int, Vector3>(); var valid = true;
                     foreach (var neighbour in living.Where(u => u != a && u != b))
                     {
-                        var clearance = Radius + neighbour.CollisionRadius + .008f;
+                        var clearance = AllyClearance(neighbour) + .003f;
                         Func<Vector3, bool> clearsArcs = point => arcs.All(path => Enumerable.Range(1, path.Count - 1).All(k =>
                             DistanceToSegment(point, path[k - 1], path[k]) >= clearance * clearance));
                         if (clearsArcs(neighbour.Position)) continue;
@@ -284,7 +297,7 @@ namespace Team5.Rebuild.Simulation
                     {
                         if (!other.IsAlive || living.Any(u => u.Id == other.Id)) continue;
                         var reserved = travels.TryGetValue(other.Id, out var otherTravel) ? otherTravel.Goal : other.Position;
-                        if (Vector3.Distance(goals[i], reserved) < Radius + other.CollisionRadius + .005f) return false;
+                        if (Vector3.Distance(goals[i], reserved) < AllyClearance(other)) return false;
                     }
                     List<Vector3> path = null;
                     if (formationGuide != null && !queueDestination)
@@ -452,7 +465,7 @@ namespace Team5.Rebuild.Simulation
                     {
                         var member = sim.units.Find(u => u.Id == travel.WaitFor.Value);
                         if (member != null && member.IsAlive && (member.Position - ahead.Goal).sqrMagnitude > .000001f &&
-                            (ahead.Departed < Spacing || Vector3.Distance(member.Position, unit.Position) < Radius + member.CollisionRadius + .025f)) continue;
+                            (ahead.Departed < Spacing || Vector3.Distance(member.Position, unit.Position) < AllyClearance(member) + .02f)) continue;
                         if (member == null || !member.IsAlive || (member.Position - ahead.Goal).sqrMagnitude <= .000001f) travel.WaitFor = null;
                     }
                     if (travel.Next >= travel.Path.Count && (unit.Position - travel.Goal).sqrMagnitude > .000001f)
@@ -484,7 +497,7 @@ namespace Team5.Rebuild.Simulation
                         {
                             var preceding = sim.units.Find(u => u.Id == travel.WaitFor.Value && u.IsAlive);
                             if (preceding != null && Vector3.Dot(next - unit.Position, travel.QueueForward) > 0 &&
-                                Vector3.Dot(preceding.Position - next, travel.QueueForward) < Radius + preceding.CollisionRadius + .025f) break;
+                                Vector3.Dot(preceding.Position - next, travel.QueueForward) < AllyClearance(preceding) + .02f) break;
                         }
                         if (!Segment(unit.Position, next, Radius, unit.Id))
                         {
@@ -494,7 +507,7 @@ namespace Team5.Rebuild.Simulation
                                 var detour = FindPath(unit.Position, travel.Goal, Radius, unit.Id);
                                 if (detour != null) { travel.Path = detour; travel.Next = 1; travel.SharedStages = null; travel.Yielding = false; }
                                 else if (!travel.Yielding && sim.units.Any(other => other.IsAlive && other.Id > unit.Id &&
-                                    DistanceToSegment(other.Position, unit.Position, next) < (Radius + other.CollisionRadius + .005f) * (Radius + other.CollisionRadius + .005f)))
+                                    DistanceToSegment(other.Position, unit.Position, next) < AllyClearance(other) * AllyClearance(other)))
                                 {
                                     // Stable ID priority breaks head-on exchanges: one member temporarily steps aside.
                                     var yieldPath = NearestYieldPath(unit, travel.Goal);
@@ -531,7 +544,7 @@ namespace Team5.Rebuild.Simulation
             private List<Vector3> NearestYieldPath(UnitState unit, Vector3 goal)
             {
                 List<Vector3> best = null; var bestCost = float.PositiveInfinity;
-                var distance = Radius * 2 + .025f;
+                var distance = AllyRadius * 2 + .025f;
                 for (var direction = 0; direction < 8; direction++)
                 {
                     var angle = direction * Mathf.PI / 4;
@@ -585,7 +598,7 @@ namespace Team5.Rebuild.Simulation
                 if (member.HasValue && !Compact)
                     foreach (var other in sim.units)
                         if (other.IsAlive && other.Id != member && DistanceToSegment(other.Position, from, to) <
-                            (radius + other.CollisionRadius + .005f) * (radius + other.CollisionRadius + .005f)) return false;
+                            AllyClearance(other) * AllyClearance(other)) return false;
                 return true;
             }
             private List<Vector3> FindPath(Vector3 from, Vector3 to, float radius, int? member = null)

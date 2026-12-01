@@ -224,7 +224,7 @@ namespace Team5.Rebuild.Presentation.LegacyUI
             var now = simulation.ElapsedTime;
             var simulated = lastTime < 0d ? 0f : Mathf.Max(0f, (float)(now - lastTime));
             lastTime = now;
-            if (simulation.Outcome == BattleOutcome.Running && !simulation.IsPaused) Guard(simulation);
+            if (simulation.Outcome == BattleOutcome.Running && !simulation.IsBattleClockStopped) Guard(simulation);
             for (var i = 0; i < posts.Count; i++) posts[i].Animate(time, delta, simulated, i);
             foreach (var shield in shields) shield.Tick(simulation, time, delta);
             foreach (var lobber in lobbers)

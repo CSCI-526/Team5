@@ -27,6 +27,19 @@ namespace Team5.Rebuild.Presentation
         private Material worldZInstance;
         private Material hairInstance, faceHairInstance;
         private static readonly int FootZ = Shader.PropertyToID("_FWFootZ");
+        private static readonly int FootY = Shader.PropertyToID("_FWFootY");
+        private Vector3 authoredBillboardScale;
+        private bool hasAuthoredBillboardScale;
+
+        public void ApplyCampaignVisualScale(float spacing)
+        {
+            if (billboard == null) return;
+            if (!hasAuthoredBillboardScale)
+            { authoredBillboardScale = billboard.localScale; hasAuthoredBillboardScale = true; }
+            // At the current .86m spacing this is a modest 14% reduction, not a
+            // tiny character. Idempotent on rebind, and independent of facing mirroring.
+            billboard.localScale = authoredBillboardScale * Mathf.Clamp(spacing, .70f, .90f);
+        }
         private UnitView view;
         private BattleSession session;
         private Vector3 sampledPosition;
@@ -125,9 +138,9 @@ namespace Team5.Rebuild.Presentation
                         sprite.sharedMaterial = hairInstance != null && (sprite.name == "F_B_HAIR" || sprite.name == "B_HAIR")
                             ? hairInstance : faceHairInstance != null && sprite.name == "F_FACE" ? faceHairInstance : worldZInstance;
                 }
-                worldZInstance.SetFloat(FootZ, transform.position.z);
-                if (hairInstance != null) hairInstance.SetFloat(FootZ, transform.position.z);
-                if (faceHairInstance != null) faceHairInstance.SetFloat(FootZ, transform.position.z);
+                SetFoot(worldZInstance);
+                SetFoot(hairInstance);
+                SetFoot(faceHairInstance);
             }
             var scale = facingRoot.localScale;
             scale.x = Mathf.Abs(scale.x) * (mirrored ? -1 : 1);
@@ -154,6 +167,13 @@ namespace Team5.Rebuild.Presentation
                 active.speed = 0;
             }
             else active.speed = speed;
+        }
+
+        private void SetFoot(Material material)
+        {
+            if (material == null) return;
+            material.SetFloat(FootZ, transform.position.z);
+            if (material.HasProperty(FootY)) material.SetFloat(FootY, transform.position.y);
         }
 
         private void LateUpdate()

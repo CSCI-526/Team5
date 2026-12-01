@@ -24,6 +24,9 @@ namespace Team5.Rebuild.Presentation
 
         private void Scan()
         {
+            // Destroyed reinforcements/effects used to accumulate forever in this cache.
+            for (var i = entries.Count - 1; i >= 0; i--)
+                if (entries[i].Renderer == null) { known.Remove(entries[i].Renderer); entries.RemoveAt(i); }
             foreach (var root in gameObject.scene.GetRootGameObjects())
                 foreach (var renderer in root.GetComponentsInChildren<Renderer>(true))
                 {

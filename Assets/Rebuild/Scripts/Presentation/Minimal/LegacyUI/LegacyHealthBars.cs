@@ -96,6 +96,12 @@ namespace Team5.Rebuild.Presentation.LegacyUI
             lastSimTime = now;
             foreach (var unit in simulation.Units)
             {
+                if (unit.IsRetired)
+                {
+                    if (unitBars.TryGetValue(unit.Id, out var retiredBar)) retiredBar.Root.gameObject.SetActive(false);
+                    healing.Remove(unit.Id); pulseUntil.Remove(unit.Id); pulsePercent.Remove(unit.Id);
+                    continue;
+                }
                 if (!unitBars.TryGetValue(unit.Id, out var bar))
                 { bar = Create("Unit HP " + unit.Id, 16, 2.7f, 0.5f); unitBars.Add(unit.Id, bar); }
                 var position = unit.Position + Vector3.up * 0.9f;

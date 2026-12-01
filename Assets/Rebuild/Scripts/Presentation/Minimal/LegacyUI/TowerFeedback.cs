@@ -250,7 +250,7 @@ namespace Team5.Rebuild.Presentation.LegacyUI
                 if (dead && !body.IsCollapsed) body.Kill(TowerFeedbackRules.AwayFrom(body.Base, body.Base, eye), false);
                 body.Advance(deltaTime);
                 body.Pose();
-                if (!dead && bound != null && !bound.IsPaused && bound.Outcome == BattleOutcome.Running &&
+                if (!dead && bound != null && !bound.IsBattleClockStopped && bound.Outcome == BattleOutcome.Running &&
                     id < turretAims.Length && id <= states.Count && states[id - 1].FrozenRemaining <= 0f)
                     turretAims[id]?.Advance(bound, states[id - 1], aimDelta);
                 body.Paint(dead);

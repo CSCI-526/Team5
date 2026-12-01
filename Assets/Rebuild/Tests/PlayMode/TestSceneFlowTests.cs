@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
 using Team5.Rebuild.Presentation;
@@ -38,6 +39,58 @@ namespace Team5.Rebuild.Tests
             yield return null;
             yield return SceneManager.LoadSceneAsync(BattleSceneFlow.StartScene);
             yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator CaptainBackupViewsExpireAndDoNotAppearInNextWaveOrRestart()
+        {
+            BattleSceneFlow.BeginRun();
+            yield return WaitForScene(BattleSceneFlow.BattleScene);
+            var session = Object.FindFirstObjectByType<BattleSession>();
+            session.enabled = false;
+            var sim = session.Simulation;
+            sim.SetPaused(false);
+            if (sim.SpawnedCount == 0) sim.Step(.02f);
+            var captain = sim.Units.Single(u => u.Role == UnitRole.Captain);
+            Assert.That(sim.TryUseLegendarySkill(captain.Id, captain.Position), Is.True);
+            var backup = sim.Units.Single(u => u.IsCaptainReinforcement);
+            var presentation = Object.FindFirstObjectByType<BattlePresentation>();
+            Assert.That(presentation.TryGetView(backup.Id, out var oldView), Is.True);
+            // Exercise real end callbacks, without relying on the tutorial's combat balance.
+            typeof(BattleSimulation).GetMethod("End", BindingFlags.NonPublic | BindingFlags.Instance)
+                .Invoke(sim, new object[] { BattleOutcome.Victory });
+            Assert.That(backup.IsRetired, Is.True);
+            Assert.That(presentation.TryGetView(backup.Id, out _), Is.False);
+            Assert.That(oldView.gameObject.activeSelf, Is.False);
+            yield return WaitForScene(BattleSceneFlow.SettlementScene);
+            BattleSceneFlow.ContinueToUpgrade();
+            yield return WaitForScene(BattleSceneFlow.UpgradeScene);
+            var prep = Object.FindFirstObjectByType<LegacyUpgradeScene>().Preparation;
+            Assert.That(prep.Members.Any(m => m.MemberId == backup.Id), Is.False);
+            var ownedCaptain = prep.Members.Single(m => m.Unit.Role == UnitRole.Captain);
+            Assert.That(prep.TryAssign(ownedCaptain.MemberId, 4), Is.True);
+            BattleSceneFlow.StartPreparedBattle(prep);
+            yield return WaitForScene(BattleSceneFlow.LevelTwoScene);
+            session = Object.FindFirstObjectByType<BattleSession>();
+            session.enabled = false;
+            sim = session.Simulation;
+            sim.SetPaused(false);
+            if (sim.SpawnedCount == 0) sim.Step(.02f);
+            Assert.That(sim.PlannedMembers.Count, Is.EqualTo(1));
+            Assert.That(sim.Units.Any(u => u.IsCaptainReinforcement), Is.False);
+            Assert.That(oldView == null, Is.True);
+            captain = sim.Units.Single(u => u.Role == UnitRole.Captain);
+            Assert.That(sim.TryUseLegendarySkill(captain.Id, captain.Position), Is.True);
+            backup = sim.Units.Single(u => u.IsCaptainReinforcement);
+            presentation = Object.FindFirstObjectByType<BattlePresentation>();
+            Assert.That(presentation.TryGetView(backup.Id, out var retryView), Is.True);
+            session.StartBattle();
+            Assert.That(sim.IsClosed, Is.True);
+            Assert.That(backup.IsRetired, Is.True);
+            Assert.That(retryView.gameObject.activeSelf, Is.False);
+            session.Simulation.Step(.02f);
+            Assert.That(session.Simulation.Units.Any(u => u.IsCaptainReinforcement), Is.False);
+            Assert.That(presentation.ViewCount, Is.EqualTo(1));
         }
 
         [UnityTest]

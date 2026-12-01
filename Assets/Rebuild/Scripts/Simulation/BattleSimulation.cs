@@ -24,7 +24,21 @@ namespace Team5.Rebuild.Simulation
         public bool IsCaptainTraining => captainTraining;
         // This is a teaching hold, not a player pause: real skill input remains enabled.
         public bool CaptainTrainingAwaitingSkill => CaptainTrainingRequired && captainTrainingHold && Outcome == BattleOutcome.Running;
-        public bool IsBattleClockStopped => IsPaused || CaptainTrainingAwaitingSkill;
+        public bool IsClosed { get; private set; }
+        public bool IsBattleClockStopped => IsClosed || IsPaused || CaptainTrainingAwaitingSkill;
+        // A session can replace a running attempt (restart/rewind/scene unload).
+        // A detached simulation must never accept input or advance again.
+        public void CloseForReplacement()
+        {
+            if (stepping) throw new InvalidOperationException("Cannot close a battle during a tick.");
+            IsClosed = true;
+            RetireCaptainReinforcements();
+        }
+        private void RetireCaptainReinforcements()
+        {
+            foreach (var unit in units)
+                if (unit.IsCaptainReinforcement) unit.IsRetired = true;
+        }
         public void EnableCaptainTraining()
         {
             if (stepping || SpawnedCount != 0 || Objective != BattleObjective.ReachGoal || continuous == null)
@@ -84,7 +98,7 @@ namespace Team5.Rebuild.Simulation
         }
         public bool TrySetManualRoute(IReadOnlyList<Vector3> points)
         {
-            if (stepping || continuous != null || !ManualMovement || !IsPaused || Outcome != BattleOutcome.Running ||
+            if (stepping || IsClosed || continuous != null || !ManualMovement || !IsPaused || Outcome != BattleOutcome.Running ||
                 PendingSpawnCount != 0 || AliveCount == 0 || points == null || points.Count < 2) return false;
             UnitState first = units.Find(u => u.IsAlive);
             if (Vector3.Distance(first.AnchorPosition, points[0]) > .01f) return false;
@@ -151,7 +165,7 @@ namespace Team5.Rebuild.Simulation
 
         public Checkpoint CaptureCheckpoint()
         {
-            if (stepping || Outcome != BattleOutcome.Running)
+            if (stepping || IsClosed || Outcome != BattleOutcome.Running)
                 throw new InvalidOperationException("Capture a running battle outside tick callbacks.");
             return new Checkpoint(CopyState());
         }
@@ -206,14 +220,14 @@ namespace Team5.Rebuild.Simulation
         public void SetPaused(bool paused)
         {
             if (stepping) throw new InvalidOperationException("Submit pause outside tick callbacks.");
-            if (Outcome == BattleOutcome.Running) IsPaused = paused;
+            if (!IsClosed && Outcome == BattleOutcome.Running) IsPaused = paused;
         }
-        public UnitState GetMemberAtSlot(int slotId) => units.Find(unit => unit.IsAlive && unit.SlotId == slotId);
+        public UnitState GetMemberAtSlot(int slotId) => units.Find(unit => unit.IsPresentOnBattlefield && unit.SlotId == slotId);
 
         public bool CanUseLegendarySkill(int memberId)
         {
             var caster = units.Find(unit => unit.MemberId == memberId);
-            return !stepping && !IsPaused && Outcome == BattleOutcome.Running && caster != null && caster.IsAlive &&
+            return !stepping && !IsClosed && !IsPaused && Outcome == BattleOutcome.Running && caster != null && caster.IsAlive &&
                 caster.Definition.Rarity == UnitRarity.Legendary && LegendarySkillRules.HasActiveSkill(caster.Role) &&
                 caster.SkillCooldownRemaining <= 0.000001f;
         }
@@ -380,14 +394,12 @@ namespace Team5.Rebuild.Simulation
                     !continuous.Reforming && units.Exists(u => u.IsAlive && u.Role == UnitRole.Captain &&
                         u.RouteProgress >= CaptainTrainingPromptDistance) && HasFreeReinforcementSlot())
                 {
-                    // Only hold where there is a physically available reinforcement slot.
-                    // On the broad tutorial road this happens well before the tower's range.
-                    for (var slot = 0; slot < LegendarySkillRules.CaptainBattlefieldCapacity; slot++)
-                    {
-                        if (units.Exists(u => u.IsAlive && u.SlotId == slot) || !continuous.CanSpawnInSlot(slot)) continue;
+                    // A free slot alone is insufficient: joining a moving formation may
+                    // fail its path validation. Probe a listener-free snapshot before
+                    // freezing the player at a mandatory skill prompt.
+                    var captain = units.Find(u => u.IsAlive && u.Role == UnitRole.Captain);
+                    if (CopyState().TrySummonCaptainReinforcement(captain.Position))
                         captainTrainingHold = true;
-                        break;
-                    }
                 }
                 // Training is about protecting the Captain, not letting another unit
                 // finish after losing him. No such rule applies in later stages.
@@ -467,10 +479,10 @@ namespace Team5.Rebuild.Simulation
             // Use the real spawn/formation pipeline and normal Attack stats, without
             // rolling role or rarity in training. Every tutorial cast is predictable.
             if (captainTraining)
-                return TrySpawnExtra(SquadCombatRules.Create(UnitRole.Attack, UnitRarity.Common, definition.SummonTier), near);
+                return TrySpawnExtra(SquadCombatRules.Create(UnitRole.Attack, UnitRarity.Common, definition.SummonTier), near, captainReinforcement: true);
             // A geometrically blocked summon must not consume a random roll.
             var randomState = UnityEngine.Random.state;
-            if (TrySpawnExtra(RollCaptainReinforcement(), near)) return true;
+            if (TrySpawnExtra(RollCaptainReinforcement(), near, captainReinforcement: true)) return true;
             UnityEngine.Random.state = randomState;
             return false;
         }
@@ -490,7 +502,18 @@ namespace Team5.Rebuild.Simulation
         }
 
         // One physical unit per formation slot. Extras never change the six-card deployment.
-        private bool TrySpawnExtra(UnitDefinition definition, Vector3 near)
+        // Skip authored IDs, including delayed spawns, rather than assuming the high ID
+        // range is free. The sequence is copied by checkpoints and is never campaign state.
+        private int NextExtraMemberId()
+        {
+            var candidate = extraMemberSequence;
+            do { candidate = candidate == int.MaxValue ? 1 : candidate + 1; }
+            while (units.Exists(u => u.Id == candidate) ||
+                (definition.Members != null && System.Linq.Enumerable.Any(definition.Members, m => m.MemberId == candidate)));
+            return candidate;
+        }
+
+        private bool TrySpawnExtra(UnitDefinition definition, Vector3 near, bool captainReinforcement = false)
         {
             if (units.FindAll(u => u.IsAlive).Count >= LegendarySkillRules.CaptainBattlefieldCapacity) return false;
             var reserved = new HashSet<int>();
@@ -501,15 +524,16 @@ namespace Team5.Rebuild.Simulation
             var prefer = new[] { 4, 1, 3, 5, 7, 0, 2, 6, 8 };
             foreach (var slot in prefer)
             {
-                if (reserved.Contains(slot) || continuous != null && !continuous.CanSpawnInSlot(slot)) continue;
+                if (reserved.Contains(slot) || continuous != null && !continuous.CanSpawnInSlot(slot, near)) continue;
                 var leader = units.Find(u => u.IsAlive);
                 var progress = leader != null ? leader.RouteProgress : 0f;
                 var offset = SquadCombatRules.Offset(slot);
                 var position = continuous != null ? continuous.Reference + offset * continuous.FormationSpacing :
                     (leader != null ? leader.AnchorPosition : near) + offset;
                 if (continuous == null && !CanStand(position)) continue;
-                var unit = new UnitState(extraMemberSequence + 1, definition, position, 1,
-                    SquadCombatRules.Slot(slot), offset);
+                var unit = new UnitState(NextExtraMemberId(), definition, position, 1,
+                    SquadCombatRules.Slot(slot), offset)
+                { IsBattleOnly = true, IsCaptainReinforcement = captainReinforcement };
                 unit.RouteProgress = progress;
                 unit.NextWaypoint = leader != null ? leader.NextWaypoint : NextWaypoint(progress);
                 units.Add(unit);
@@ -518,7 +542,7 @@ namespace Team5.Rebuild.Simulation
                     units.RemoveAt(units.Count - 1);
                     continue;
                 }
-                extraMemberSequence++;
+                extraMemberSequence = unit.Id;
                 SpawnedCount++;
                 UnitSpawned?.Invoke(new UnitSpawnedEvent(unit));
                 return true;
@@ -531,7 +555,7 @@ namespace Team5.Rebuild.Simulation
 
         public bool TryApplyEnvironmentalDamage(Vector3 location, float radius, float damage, int sourceId)
         {
-            if (stepping || IsPaused || Outcome != BattleOutcome.Running || !BattleNumbers.Finite(location) ||
+            if (stepping || IsBattleClockStopped || Outcome != BattleOutcome.Running || !BattleNumbers.Finite(location) ||
                 !BattleNumbers.Finite(radius) || !BattleNumbers.Finite(damage) || radius <= 0 || damage <= 0) return false;
             var hit = false;
             foreach (var unit in units)
@@ -548,7 +572,7 @@ namespace Team5.Rebuild.Simulation
         public bool TryApplyEnvironmentalDamage(Vector3 location, float radius, float damage, int sourceId,
             float freezeSeconds, int burnTicks, float burnTickDamage)
         {
-            if (stepping || IsPaused || Outcome != BattleOutcome.Running || !BattleNumbers.Finite(location) ||
+            if (stepping || IsBattleClockStopped || Outcome != BattleOutcome.Running || !BattleNumbers.Finite(location) ||
                 !BattleNumbers.Finite(radius) || !BattleNumbers.Finite(damage) || radius <= 0 || damage <= 0 ||
                 !BattleNumbers.Finite(freezeSeconds) || freezeSeconds < 0 || burnTicks < 0 ||
                 !BattleNumbers.Finite(burnTickDamage) || burnTickDamage < 0) return false;
@@ -913,7 +937,7 @@ namespace Team5.Rebuild.Simulation
         // Vehicles use the same damage/death events as soldiers, restricted to contact with wooden gates.
         public bool TryRamWoodenGate(int sourceId, Vector3 contactProbe, float radius, float damage)
         {
-            if (stepping || IsPaused || Outcome != BattleOutcome.Running || !BattleNumbers.Finite(contactProbe) ||
+            if (stepping || IsBattleClockStopped || Outcome != BattleOutcome.Running || !BattleNumbers.Finite(contactProbe) ||
                 !BattleNumbers.Finite(radius) || radius <= 0 || radius >= .5f || !BattleNumbers.Finite(damage) || damage <= 0) return false;
             foreach (var tower in towers)
             {
@@ -989,7 +1013,11 @@ namespace Team5.Rebuild.Simulation
         private void End(BattleOutcome outcome)
         {
             if (Outcome != BattleOutcome.Running) return;
-            Outcome = outcome; BattleEnded?.Invoke(new BattleEndedEvent(outcome, KilledCount, ReachedGoalCount));
+            Outcome = outcome;
+            // Retire Call Backup bodies before any UI/settlement callback sees the end.
+            // Keep the final combat records intact for analytics (no false deaths).
+            RetireCaptainReinforcements();
+            BattleEnded?.Invoke(new BattleEndedEvent(outcome, KilledCount, ReachedGoalCount));
         }
         private float RouteLength()
         {

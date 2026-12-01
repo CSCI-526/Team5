@@ -41,6 +41,9 @@ namespace Team5.Rebuild.Tests
             Assert.That(captain.Position,Is.EqualTo(position));
             Assert.That(captain.Hp,Is.EqualTo(hp));
             Assert.That(sim.Towers[0].Hp,Is.EqualTo(9f));
+            Assert.That(sim.TryApplyEnvironmentalDamage(position, 5f, 100f), Is.False);
+            Assert.That(sim.TryApplyEnvironmentalDamage(position, 5f, 100f, -1, 2f, 3, 1f), Is.False);
+            Assert.That(captain.Hp, Is.EqualTo(hp));
         }
         [Test]
         public void HeldCastSummonsRealAllyAndResumesWithoutHarmingTower()

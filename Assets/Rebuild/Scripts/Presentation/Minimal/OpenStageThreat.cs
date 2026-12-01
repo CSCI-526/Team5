@@ -104,7 +104,7 @@ namespace Team5.Rebuild.Presentation
                 if (distance <= (radius + 2.5f) * (radius + 2.5f)) near = true;
                 if (distance <= radius * radius) inRange = true;
             }
-            if (!simulation.IsPaused && inRange && now >= nextHitTime &&
+            if (!simulation.IsBattleClockStopped && inRange && now >= nextHitTime &&
                 simulation.TryApplyEnvironmentalDamage(home, radius, damage))
             {
                 lastHitTime = now;
