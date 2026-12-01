@@ -129,7 +129,8 @@ namespace Team5.Rebuild.Analytics
         {
             try
             {
-                if (next == null || session == null || (tracker != null && tracker.Simulation == next)) return;
+                if (session == null || (tracker != null && tracker.Simulation == next)) return;
+                if (next == null) { CloseCurrent(); return; }
                 CloseCurrent();
                 // StartBattle always builds a fresh simulation; only a tutorial rewind restores a clock past zero.
                 var resumed = next.ElapsedTime > 0;

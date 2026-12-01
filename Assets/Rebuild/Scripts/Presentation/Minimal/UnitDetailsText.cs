@@ -12,6 +12,7 @@ namespace Team5.Rebuild.Presentation
             var stats = unit.Definition;
             var text = new StringBuilder();
             text.AppendLine($"Role: {unit.Role.ToString().ToLowerInvariant()} (Lv.{stats.Level} {stats.Rarity})");
+            if (unit.IsCaptainReinforcement) text.AppendLine("Captain backup (this battle only)");
             text.AppendLine(FormattableString.Invariant($"HP: {unit.Hp:0.##} / {unit.MaxHp:0.##}"));
             if (stats.Rarity == UnitRarity.Legendary)
             {
@@ -40,7 +41,7 @@ namespace Team5.Rebuild.Presentation
                 text.AppendLine($"Guardian Ward: {unit.BarrierHits} hits left ({unit.BarrierRemaining:0.0}s)");
             text.AppendLine($"Member: #{unit.MemberId}");
             text.AppendLine($"Formation: row {unit.FormationSlot.y + 1}, column {unit.FormationSlot.x + 1}");
-            text.Append($"Status: {(unit.LifeState == UnitLifeState.Dead ? "Dead" : unit.LifeState == UnitLifeState.ReachedGoal ? "Reached goal" : "Alive")}");
+            text.Append($"Status: {(unit.LifeState == UnitLifeState.Dead ? "Dead" : unit.IsRetired ? "Expired" : unit.LifeState == UnitLifeState.ReachedGoal ? "Reached goal" : "Alive")}");
             return text.ToString();
         }
     }

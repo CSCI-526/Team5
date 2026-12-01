@@ -74,6 +74,7 @@ namespace Team5.Rebuild.Session
         private SquadPreparation preparation;
         private ClaimCardShop claimCards;
         private IReadOnlyList<MemberSpawnDefinition> deployment;
+        private int deploymentLevelNumber;
         private int nextBattleLevelNumber = 1;
         private int highestClearedLevel = 0;
         private int failedAttempts;
@@ -184,6 +185,7 @@ namespace Team5.Rebuild.Session
             flow.preparation = null;
             flow.claimCards = null;
             flow.deployment = null;
+            flow.deploymentLevelNumber = 0;
             flow.nextBattleLevelNumber = 1;
             flow.highestClearedLevel = 0;
             flow.attemptLevelNumber = 1;
@@ -231,7 +233,9 @@ namespace Team5.Rebuild.Session
             if (flow.loading || previewScenePath != null) return;
             if (draft == null || draft != flow.preparation) throw new System.InvalidOperationException("No current squad preparation.");
             if (flow.livesExhausted) return;
+            // A fresh immutable snapshot of OWNED cards, never simulation.Units.
             flow.deployment = draft.CaptureDeployment();
+            flow.deploymentLevelNumber = flow.nextBattleLevelNumber;
             flow.QueueScene(flow.testRun ? TestLevelScene : SceneForLevel(flow.nextBattleLevelNumber));
         }
 
@@ -303,7 +307,7 @@ namespace Team5.Rebuild.Session
             settled = false;
             session.RestoreFailedAttempts(failedAttempts);
 
-            if (deployment != null && preparation != null && !session.UsesSceneRosterOnly)
+            if (deployment != null && (testRun || deploymentLevelNumber == session.DisplayedLevelNumber) && preparation != null && !session.UsesSceneRosterOnly)
             {
                 if (session.InitialRoster != preparation.Roster)
                     throw new System.InvalidOperationException("Battle roster differs from preparation.");
@@ -352,6 +356,10 @@ namespace Team5.Rebuild.Session
 
             if (outcome == BattleOutcome.Victory)
             {
+                // The next wave must obtain a new deployment from preparation. An old
+                // level snapshot may still be used for retries of that level, never a victory.
+                deployment = null;
+                deploymentLevelNumber = 0;
                 var clearGold = economySettings != null
                     ? economySettings.GetStageClearGold(CompletedLevelNumber)
                     : CompletedLevelNumber * 45;

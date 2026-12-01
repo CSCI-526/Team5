@@ -12,6 +12,26 @@ namespace Team5.Rebuild.Tests
 {
     public sealed class CatgirlSummonVisualTests
     {
+        [Test] public void CampaignCatgirlScaleIsIdempotentAndLeavesUnitRootUntouched()
+        {
+            var catalog = AssetDatabase.LoadAssetAtPath<UnitRoleVisualSet>(CatgirlSummonVisualBuilder.CatalogPath);
+            Assert.That(catalog.TryGet(UnitRole.Captain, out var prefab), Is.True);
+            var instance = UnityEngine.Object.Instantiate(prefab);
+            try
+            {
+                var driver = instance.GetComponent<FWUnitVisual>();
+                var billboard = (Transform)new SerializedObject(driver).FindProperty("billboard").objectReferenceValue;
+                var original = billboard.localScale;
+                var rootScale = instance.transform.localScale;
+                driver.ApplyCampaignVisualScale(.86f);
+                Assert.That(Vector3.Distance(billboard.localScale, original * .86f), Is.LessThan(.00001f));
+                driver.ApplyCampaignVisualScale(.86f);
+                Assert.That(Vector3.Distance(billboard.localScale, original * .86f), Is.LessThan(.00001f));
+                Assert.That(instance.transform.localScale, Is.EqualTo(rootScale));
+            }
+            finally { UnityEngine.Object.DestroyImmediate(instance.gameObject); }
+        }
+
         [Test] public void CatalogCoversAllRolesWithIndependentMatchingHairAndRetainedRig()
         {
             var catalog=AssetDatabase.LoadAssetAtPath<UnitRoleVisualSet>(CatgirlSummonVisualBuilder.CatalogPath);

@@ -4,6 +4,7 @@ Shader "Team5/FW Sprite World Z"
     {
         _MainTex ("Sprite Texture", 2D) = "white" {}
         [HideInInspector] _FWFootZ ("Unit Foot World Z", Float) = 0
+        [HideInInspector] _FWFootY ("Unit Foot World Y", Float) = 0
         [HideInInspector] _FWHairColor ("Role Hair Color", Color) = (1,1,1,1)
         [HideInInspector] _FWHairMode ("Hair Mask Mode", Float) = 0
         [HideInInspector] _FWHairMask ("Front Hair Mask", 2D) = "black" {}
@@ -47,6 +48,7 @@ Shader "Team5/FW Sprite World Z"
             CBUFFER_START(UnityPerMaterial)
                 half4 _Color;
                 float _FWFootZ;
+                float _FWFootY;
                 half4 _FWHairColor;
                 float _FWHairMode;
             CBUFFER_END
@@ -74,7 +76,9 @@ Shader "Team5/FW Sprite World Z"
                 if (foreground)
                 {
                     float3 surface = ComputeWorldSpacePosition(uv, sceneDepth, UNITY_MATRIX_I_VP);
-                    if (surface.z <= _FWFootZ + .001) discard;
+                    // Road/ground at foot height is not a foreground wall. With the
+                    // tilted billboard it can otherwise cut off animated feet or legs.
+                    if (surface.z <= _FWFootZ + .001 && surface.y > _FWFootY + .045) discard;
                 }
                 half4 color = CommonUnlitFragment(input, input.color);
                 if (_FWHairMode > .5)

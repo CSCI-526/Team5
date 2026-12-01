@@ -7,6 +7,12 @@ namespace Team5.Rebuild.Simulation
         internal UnitState Copy() => (UnitState)MemberwiseClone();
         public int Id { get; }
         public int MemberId => Id;
+        // Extra bodies are simulation-owned, never warehouse cards. Keep their provenance
+        // through checkpoints; retirement is not a combat death or a failed goal arrival.
+        public bool IsBattleOnly { get; internal set; }
+        public bool IsCaptainReinforcement { get; internal set; }
+        public bool IsRetired { get; internal set; }
+        public bool IsPresentOnBattlefield => IsAlive && !IsRetired;
         public UnitDefinition Definition { get; }
         public UnitRole Role => Definition.Role;
         public int SlotId => FormationSlot.y * 3 + FormationSlot.x;

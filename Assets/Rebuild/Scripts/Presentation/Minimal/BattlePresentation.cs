@@ -57,7 +57,7 @@ namespace Team5.Rebuild.Presentation
             // Replace only this member's view, preserving the simulation and all other views.
             foreach (var unit in simulation.Units)
             {
-                if (unit.MemberId != memberId || !unit.IsAlive) continue;
+                if (unit.MemberId != memberId || !unit.IsPresentOnBattlefield) continue;
                 if (views.TryGetValue(unit.Id, out var old)) { views.Remove(unit.Id); RemoveView(old); }
                 CreateView(unit);
             }
@@ -168,13 +168,19 @@ namespace Team5.Rebuild.Presentation
             simulation.UnitDied += OnUnitEnded;
             simulation.UnitReachedGoal += OnUnitEnded;
             simulation.FormationChanged += OnFormationChanged;
-            foreach (var unit in simulation.Units) if (unit.IsAlive) CreateView(unit);
+            foreach (var unit in simulation.Units) if (unit.IsPresentOnBattlefield) CreateView(unit);
             if (healingEffects != null) healingEffects.Bind(this, simulation);
         }
 
         private void OnBattleEnded(BattleEndedEvent result)
         {
             foreach (var range in ranges) if (range != null) range.SetVisible(false);
+            if (simulation == null) return;
+            // Do not play a death animation for a temporary ally simply expiring.
+            foreach (var unit in simulation.Units)
+                if (unit.IsRetired && views.TryGetValue(unit.Id, out var view))
+                { views.Remove(unit.Id); RemoveView(view); }
+            if (inspection != null) inspection.CloseImmediately();
         }
 
         private void Unbind()
@@ -198,7 +204,7 @@ namespace Team5.Rebuild.Presentation
 
         private void CreateView(UnitState unit)
         {
-            if (views.ContainsKey(unit.Id)) return;
+            if (!unit.IsPresentOnBattlefield || views.ContainsKey(unit.Id)) return;
             var visuals = EffectiveRoleVisuals;
             var prefab = visuals != null && visuals.TryGet(unit.Role, out var rolePrefab) ? rolePrefab : unitPrefab;
             // Scene-authored per-member overrides belong to the scene's own catalog (Level 1 forces the
@@ -219,7 +225,13 @@ namespace Team5.Rebuild.Presentation
             var animatedCharacter = view.GetComponent<HaonUnitAnimation>();
             if (animatedCharacter != null) animatedCharacter.Bind(view, session);
             var spriteCharacter = view.GetComponent<FWUnitVisual>();
-            if (spriteCharacter != null) spriteCharacter.Bind(view, session);
+            if (spriteCharacter != null)
+            {
+                spriteCharacter.Bind(view, session);
+                // Keep the full rig and animations; slightly reduce the large billboard
+                // in campaign formations without altering hitboxes or other character sets.
+                if (session.UsesTacticalRoad) spriteCharacter.ApplyCampaignVisualScale(session.ContinuousFormationSpacing);
+            }
             var paintSquad = view.GetComponent<PaintSquadUnitAnimation>();
             if (paintSquad != null) paintSquad.Bind(view, session);
             if (showUnitLevels && levelBadgeLayer == null)

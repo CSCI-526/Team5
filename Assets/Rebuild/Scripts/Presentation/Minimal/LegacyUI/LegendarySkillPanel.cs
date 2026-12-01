@@ -315,6 +315,7 @@ namespace Team5.Rebuild.Presentation.LegacyUI
         private bool IsHudFree =>
             hud != null &&
             hud.HotkeyHudActive &&
+            hud.Session.Simulation == simulation &&
             Time.timeScale > 0f &&
             !hud.Session.IsUnitInspectionActive &&
             !hud.TutorialOwnsPause &&

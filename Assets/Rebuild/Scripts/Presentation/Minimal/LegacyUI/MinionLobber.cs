@@ -113,7 +113,7 @@ namespace Team5.Rebuild.Presentation.LegacyUI
             var now = simulation.ElapsedTime;
             var simulated = lastTime < 0d ? 0f : Mathf.Max(0f, (float)(now - lastTime));
             lastTime = now;
-            if (simulation.IsPaused) return;
+            if (simulation.IsBattleClockStopped) return;
             // Sample movement up to launch; aim remains locked throughout the flight.
             var origin = post.Position;
             predictedPositions.Clear();
@@ -212,7 +212,7 @@ namespace Team5.Rebuild.Presentation.LegacyUI
             bomb.position = Arc(progress);
             shadow.position = ground + Vector3.up * (GroundLift * 1.5f);
             if (trail != null) Trail(progress);
-            if (now < landAt || simulation.IsPaused) return;
+            if (now < landAt || simulation.IsBattleClockStopped) return;
             Land(simulation);
             marking = false;
             HideMark();

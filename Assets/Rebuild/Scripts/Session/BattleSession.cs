@@ -298,8 +298,10 @@ namespace Team5.Rebuild.Session
             var errors = ValidateConfiguration();
             if (errors.Count > 0)
             {
+                Simulation?.CloseForReplacement();
                 ClearRuntimeBindings();
                 Simulation = null;
+                SimulationCreated?.Invoke(null);
                 Debug.LogError("Battle configuration invalid:\n" + string.Join("\n", errors), this);
                 return;
             }
@@ -322,6 +324,7 @@ namespace Team5.Rebuild.Session
 
         private void BindSimulation(BattleSimulation next)
         {
+            if (Simulation != null && !ReferenceEquals(Simulation, next)) Simulation.CloseForReplacement();
             ClearRuntimeBindings();
             Simulation = next;
             next.BattleEnded += result =>
@@ -377,6 +380,10 @@ namespace Team5.Rebuild.Session
             foreach (var tower in runtimeTowers) if (tower != null) tower.BindRuntimeState(null);
             runtimeTowers.Clear();
         }
-        private void OnDestroy() => ClearRuntimeBindings();
+        private void OnDestroy()
+        {
+            Simulation?.CloseForReplacement();
+            ClearRuntimeBindings();
+        }
     }
 }
