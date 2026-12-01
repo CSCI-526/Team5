@@ -166,7 +166,7 @@ namespace Team5.Rebuild.Tests
             var texts = screen.GetComponentsInChildren<TMPro.TMP_Text>().Select(t => t.text).ToArray();
             Assert.That(texts, Does.Contain(CharacterSelectScreen.Title));
             Assert.That(texts, Does.Contain("PAINT SQUAD"));
-            Assert.That(texts, Does.Contain("CATGIRL"));
+            Assert.That(texts, Does.Contain("ANIME SQUAD"));
             foreach (var set in new[] { CharacterSet.PaintSquad, CharacterSet.Catgirl })
             {
                 var card = screen.CardButton(set);
