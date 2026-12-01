@@ -64,7 +64,7 @@ namespace Team5.Rebuild.Tests
         }
 
         [Test]
-        public void CatalogsAssetListsBothSetsWithPreviewsAndPaintSquadPortraits()
+        public void CatalogsAssetListsBothSetsWithPreviewsAndRolePortraits()
         {
             var catalogs = Resources.Load<CharacterSetCatalogs>(CharacterSetCatalogs.ResourceName);
             Assert.That(catalogs, Is.Not.Null);
@@ -82,7 +82,10 @@ namespace Team5.Rebuild.Tests
                 Assert.That(AssetDatabase.GetAssetPath(sprite), Is.EqualTo(PaintSquadCharacterSetBuilder.PortraitPath(role)));
             }
             Assert.That(paint.TryGetPortrait(UnitRole.Test, out _), Is.True, "Test uses the Attack look");
-            Assert.That(catgirl.portraits, Is.Empty, "Catgirl keeps the legacy block icons");
+            Assert.That(catgirl.portraits.Select(entry => entry.role), Is.EqualTo(new[] { UnitRole.Frostweaver }));
+            Assert.That(catgirl.TryGetPortrait(UnitRole.Frostweaver, out var frostweaverIcon), Is.True);
+            Assert.That(AssetDatabase.GetAssetPath(frostweaverIcon),
+                Is.EqualTo("Assets/Rebuild/CatgirlFrontTest/RoleVisuals/CatgirlFrostweaverIcon.png"));
         }
 
         [Test]

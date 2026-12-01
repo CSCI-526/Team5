@@ -48,8 +48,17 @@ namespace Team5.Rebuild.Tests
                     Assert.That(boot.sprite.texture,Is.SameAs(original.sprite.texture));
                 }
                 Assert.That(visible.Any(s=>s.name.StartsWith("F_LEG_CONTINUOUS_")),Is.False);
-                var nativeSprite=AssetDatabase.LoadAssetAtPath<Sprite>(Folder+"/FWNativeLowerBody.asset");
-                var native=visible.Single(s=>s.sprite==nativeSprite).GetComponent<SpriteSkin>();
+                const string legAssets = "Assets/Rebuild/SilverEars/SilverEars";
+                var nearSprite = AssetDatabase.LoadAssetAtPath<Sprite>(legAssets + "NearLeg.asset");
+                var farSprite = AssetDatabase.LoadAssetAtPath<Sprite>(legAssets + "FarLeg.asset");
+                Assert.That(nearSprite, Is.Not.Null);
+                Assert.That(farSprite, Is.Not.Null);
+                var nearLeg = visible.Single(sprite => sprite.sprite == nearSprite);
+                var farLeg = visible.Single(sprite => sprite.sprite == farSprite);
+                var native = nearLeg.GetComponent<SpriteSkin>();
+                var otherLeg = farLeg.GetComponent<SpriteSkin>();
+                Assert.That(otherLeg.boneTransforms, Is.EqualTo(native.boneTransforms));
+                Assert.That(animator.transform.Find("FW Lower Body").localScale.y, Is.EqualTo(.12902084f).Within(.00001f));
                 Assert.That(native.boneTransforms.Any(t=>t.name=="F_F_L_bone_12"),Is.True);
                 Assert.That(native.boneTransforms.Any(t=>t.name=="F_F_R_bone_14"),Is.True);
                 foreach(var skin in root.GetComponentsInChildren<SpriteSkin>().Where(s=>s.enabled))skin.forceCpuDeformation=true;
@@ -97,7 +106,7 @@ namespace Team5.Rebuild.Tests
                 Assert.That(animator.speed,Is.Zero);Assert.That(driver.IsMoving,Is.False);
                 // Isolate only the native legs and original brown boots. Two connected
                 // silhouettes (or one while crossing) should account for all rendered pixels.
-                foreach(var sprite in visible)sprite.enabled=sprite==native.GetComponent<SpriteRenderer>()||sprite.name.StartsWith("Catgirl Original Boot ");
+                foreach(var sprite in visible)sprite.enabled=sprite==nearLeg||sprite==farLeg||sprite.name.StartsWith("Catgirl Original Boot ");
                 camera.backgroundColor=Color.magenta;camera.orthographicSize=.45f;
                 camera.transform.position=root.transform.position+new Vector3(0,2.1f,-5);camera.transform.LookAt(root.transform.position+Vector3.up*.2f);
                 driver.SetLocomotion(Vector3.right,true,false,camera,0);

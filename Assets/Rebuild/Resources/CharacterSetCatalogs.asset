@@ -44,4 +44,6 @@ MonoBehaviour:
     tagline: The original anime squad
     roleVisuals: {fileID: 11400000, guid: 3d0abe8e4e047974aa812166b197c809, type: 2}
     captainPreview: {fileID: 21300000, guid: 825c9ab1e8b9d4c82aace1a20157c3d6, type: 3}
-    portraits: []
+    portraits:
+    - role: 8
+      sprite: {fileID: 21300000, guid: 21b13dfc12704fbe87a8ba323e769904, type: 3}

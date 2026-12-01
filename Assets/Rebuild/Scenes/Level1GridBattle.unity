@@ -240,7 +240,7 @@ MonoBehaviour:
   showUnitLevels: 0
   useTestUnitVisual: 1
   testVisualMemberId: 110
-  testUnitPrefab: {fileID: 6624711686001247672, guid: b0d3d641d026a4445b6078bdd87647a8, type: 3}
+  testUnitPrefab: {fileID: 6886653253319538035, guid: edfb1dd29de18f3448bf96d1bfed37cb, type: 3}
   additionalTestVisuals: []
 --- !u!1001 &5152032
 PrefabInstance:

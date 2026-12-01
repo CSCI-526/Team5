@@ -29,7 +29,8 @@ namespace Team5.Rebuild.Tests
         // Level 1 serializes the Catgirl catalog plus a member override forcing the Catgirl Captain (member 110).
         [UnityTest]
         public IEnumerator Level1UsesTheSelectedSetIncludingTheOverriddenCaptain(
-            [Values(CharacterSet.PaintSquad, CharacterSet.Catgirl)] CharacterSet set)
+            [Values(CharacterSet.PaintSquad, CharacterSet.Catgirl)] CharacterSet set,
+            [Values(UnitRole.Aegis, UnitRole.Sniper, UnitRole.Demolisher, UnitRole.Warcaller)] UnitRole additionalRole)
         {
             CharacterSetSelection.Set(set);
             initial = SceneManager.GetActiveScene(); Time.timeScale = 1;
@@ -41,14 +42,17 @@ namespace Team5.Rebuild.Tests
             var session = owner.Session;
             var fixture = new SerializedObject(session);
             fixture.FindProperty("initialRoster").objectReferenceValue = null;
-            var members = fixture.FindProperty("members"); members.arraySize = 2;
-            for (var i = 0; i < 2; i++)
+            var roles = new[] { UnitRole.Captain, UnitRole.Attack, UnitRole.Tank, UnitRole.Frostweaver, UnitRole.Vanguard, additionalRole };
+            var slots = new[] { 4, 3, 5, 1, 7, 0 };
+            var members = fixture.FindProperty("members");
+            members.arraySize = roles.Length;
+            for (var i = 0; i < roles.Length; i++)
             {
                 var member = members.GetArrayElementAtIndex(i);
                 member.FindPropertyRelative("enabled").boolValue = true;
                 member.FindPropertyRelative("memberId").intValue = 110 + i;
-                member.FindPropertyRelative("slotId").intValue = i == 0 ? 4 : 3;
-                member.FindPropertyRelative("role").intValue = (int)(i == 0 ? UnitRole.Captain : UnitRole.Attack);
+                member.FindPropertyRelative("slotId").intValue = slots[i];
+                member.FindPropertyRelative("role").intValue = (int)roles[i];
                 member.FindPropertyRelative("spawnTime").floatValue = 0;
             }
             fixture.ApplyModifiedPropertiesWithoutUndo();
@@ -64,7 +68,15 @@ namespace Team5.Rebuild.Tests
                 Is.EqualTo(set == CharacterSet.PaintSquad ? PaintSquadCatalog : CatgirlCatalog));
             Assert.That(owner.TryGetView(110, out var captain), Is.True);
             Assert.That(owner.TryGetView(111, out var attack), Is.True);
-            foreach (var view in new[] { captain, attack })
+            Assert.That(owner.TryGetView(112, out var tank), Is.True);
+            Assert.That(tank.State.Role, Is.EqualTo(UnitRole.Tank));
+            Assert.That(owner.TryGetView(113, out var frostweaver), Is.True);
+            Assert.That(frostweaver.State.Role, Is.EqualTo(UnitRole.Frostweaver));
+            Assert.That(owner.TryGetView(114, out var vanguard), Is.True);
+            Assert.That(vanguard.State.Role, Is.EqualTo(UnitRole.Vanguard));
+            Assert.That(owner.TryGetView(115, out var additionalView), Is.True);
+            Assert.That(additionalView.State.Role, Is.EqualTo(additionalRole));
+            foreach (var view in new[] { captain, attack, tank, frostweaver, vanguard, additionalView })
             {
                 if (set == CharacterSet.PaintSquad)
                 {
@@ -82,6 +94,57 @@ namespace Team5.Rebuild.Tests
                     "the Captain must be the Paint Squad Captain (Hero), not the scene's Catgirl override");
             else
             {
+                var crownModel = AssetDatabase.LoadAssetAtPath<GameObject>(
+                    "Assets/Rebuild/SilverPinaforeCrown/SilverPinaforeCrown.prefab");
+                Assert.That(crownModel, Is.Not.Null);
+                Assert.That(owner.EffectiveRoleVisuals.TryGet(UnitRole.Captain, out var captainPrefab), Is.True);
+                Assert.That(captainPrefab, Is.SameAs(crownModel.GetComponent<UnitView>()));
+                var captainAnimator = captain.GetComponent<FWUnitVisual>().ActiveAnimator;
+                Assert.That(captainAnimator.runtimeAnimatorController,
+                    Is.SameAs(crownModel.GetComponentInChildren<Animator>(true).runtimeAnimatorController));
+                Assert.That(captainAnimator.GetComponentsInChildren<SpriteRenderer>()
+                    .Any(sprite => sprite.enabled && sprite.name == "Crown"), Is.True);
+                var redHalo = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Rebuild/RedHalo/RedHalo.prefab");
+                Assert.That(redHalo, Is.Not.Null);
+                Assert.That(owner.EffectiveRoleVisuals.TryGet(UnitRole.Attack, out var attackPrefab), Is.True);
+                Assert.That(attackPrefab, Is.SameAs(redHalo.GetComponent<UnitView>()));
+                var attackAnimator = attack.GetComponent<FWUnitVisual>().ActiveAnimator;
+                Assert.That(attackAnimator.runtimeAnimatorController.name, Is.EqualTo("RedHalo"));
+                Assert.That(attackAnimator.GetComponentsInChildren<SpriteRenderer>()
+                    .Any(sprite => sprite.enabled && sprite.name == "Halo"), Is.True);
+                var tankModel = AssetDatabase.LoadAssetAtPath<GameObject>(
+                    "Assets/Rebuild/SilverPinaforeTank/SilverPinaforeTank.prefab");
+                Assert.That(tankModel, Is.Not.Null);
+                Assert.That(owner.EffectiveRoleVisuals.TryGet(UnitRole.Tank, out var tankPrefab), Is.True);
+                Assert.That(tankPrefab, Is.SameAs(tankModel.GetComponent<UnitView>()));
+                var tankAnimator = tank.GetComponent<FWUnitVisual>().ActiveAnimator;
+                Assert.That(tankAnimator.runtimeAnimatorController, Is.SameAs(
+                    tankModel.GetComponentInChildren<Animator>(true).runtimeAnimatorController));
+                var frostBeads = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Rebuild/FrostBeads/FrostBeads.prefab");
+                Assert.That(frostBeads, Is.Not.Null);
+                Assert.That(owner.EffectiveRoleVisuals.TryGet(UnitRole.Frostweaver, out var frostweaverPrefab), Is.True);
+                Assert.That(frostweaverPrefab, Is.SameAs(frostBeads.GetComponent<UnitView>()));
+                Assert.That(frostweaver.GetComponent<FWUnitVisual>().ActiveAnimator.runtimeAnimatorController,
+                    Is.SameAs(frostBeads.GetComponentInChildren<Animator>(true).runtimeAnimatorController));
+                var indigo = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Rebuild/IndigoHorns/IndigoHorns.prefab");
+                Assert.That(indigo, Is.Not.Null);
+                Assert.That(owner.EffectiveRoleVisuals.TryGet(UnitRole.Vanguard, out var vanguardPrefab), Is.True);
+                Assert.That(vanguardPrefab, Is.SameAs(indigo.GetComponent<UnitView>()));
+                Assert.That(vanguard.GetComponent<FWUnitVisual>().ActiveAnimator.runtimeAnimatorController,
+                    Is.SameAs(indigo.GetComponentInChildren<Animator>(true).runtimeAnimatorController));
+                var modelName = additionalRole switch
+                {
+                    UnitRole.Sniper => "CyanHalo",
+                    UnitRole.Demolisher => "AmberEars",
+                    UnitRole.Warcaller => "SilverPinaforeWarcaller",
+                    _ => "IndigoAegis"
+                };
+                var additionalModel = AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Rebuild/{modelName}/{modelName}.prefab");
+                Assert.That(additionalModel, Is.Not.Null);
+                Assert.That(owner.EffectiveRoleVisuals.TryGet(additionalRole, out var additionalPrefab), Is.True);
+                Assert.That(additionalPrefab, Is.SameAs(additionalModel.GetComponent<UnitView>()));
+                Assert.That(additionalView.GetComponent<FWUnitVisual>().ActiveAnimator.runtimeAnimatorController,
+                    Is.SameAs(additionalModel.GetComponentInChildren<Animator>(true).runtimeAnimatorController));
                 Assert.That(session.GetComponent<WorldZSceneSorting>(), Is.Not.Null);
                 yield return new WaitForSecondsRealtime(.6f);
                 var road = owner.GetComponentInChildren<TacticalRoadView>().GetComponent<MeshRenderer>();

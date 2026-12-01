@@ -129,8 +129,7 @@ namespace Team5.Rebuild.Presentation.LegacyUI
             if (type == UnitRole.Test) return;
 
             var k = pixelsPerUnit;
-            // A character set with rendered role portraits (Paint Squad) shows them; Catgirl has none and
-            // keeps the block icons below unchanged.
+            // Use the selected set's portrait when available and fall back to the role's block icon.
             if (CharacterSetCatalogs.TryGetSelectedPortrait(type, out var portrait))
             {
                 var picture = LegacyUiKit.CreateImage(transform, "Portrait", Vector2.zero, Vector2.one * PortraitSize * k, Color.white);

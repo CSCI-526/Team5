@@ -24,6 +24,7 @@ namespace Team5.Rebuild.Editor
         public const string CatgirlCaptainPath = "Assets/Rebuild/CatgirlFrontTest/RoleVisuals/CatgirlCaptain.prefab";
         public const string PaintSquadPreviewPath = PortraitFolder + "/PaintSquadSelectPreviewPaintSquad.png";
         public const string CatgirlPreviewPath = PortraitFolder + "/PaintSquadSelectPreviewCatgirl.png";
+        private const string CatgirlFrostweaverIconPath = "Assets/Rebuild/CatgirlFrontTest/RoleVisuals/CatgirlFrostweaverIcon.png";
         private const int PortraitPixels = 256;
         private const int PreviewPixels = 512;
 
@@ -52,16 +53,16 @@ namespace Team5.Rebuild.Editor
             var entries = data.FindProperty("entries");
             entries.arraySize = 2;
             Fill(entries.GetArrayElementAtIndex(0), CharacterSet.PaintSquad, "Paint Squad", "Helmeted paint troopers",
-                PaintSquadRoleVisualBuilder.CatalogPath, PaintSquadPreviewPath, true);
+                PaintSquadRoleVisualBuilder.CatalogPath, PaintSquadPreviewPath);
             Fill(entries.GetArrayElementAtIndex(1), CharacterSet.Catgirl, "Catgirl", "The original anime squad",
-                CatgirlCatalogPath, CatgirlPreviewPath, false);
+                CatgirlCatalogPath, CatgirlPreviewPath);
             data.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(catalogs);
             AssetDatabase.SaveAssets();
             Debug.Log("PAINT_SQUAD_CHARACTER_SETS built " + CatalogsPath);
         }
 
-        private static void Fill(SerializedProperty entry, CharacterSet set, string name, string tagline, string catalog, string preview, bool portraits)
+        private static void Fill(SerializedProperty entry, CharacterSet set, string name, string tagline, string catalog, string preview)
         {
             entry.FindPropertyRelative("set").intValue = (int)set;
             entry.FindPropertyRelative("displayName").stringValue = name;
@@ -71,13 +72,15 @@ namespace Team5.Rebuild.Editor
             entry.FindPropertyRelative("roleVisuals").objectReferenceValue = visuals;
             entry.FindPropertyRelative("captainPreview").objectReferenceValue = LoadSprite(preview);
             var list = entry.FindPropertyRelative("portraits");
-            var roles = portraits ? PaintSquadRoleVisualBuilder.Roles : Array.Empty<UnitRole>();
+            var paintSquad = set == CharacterSet.PaintSquad;
+            var roles = paintSquad ? PaintSquadRoleVisualBuilder.Roles : new[] { UnitRole.Frostweaver };
             list.arraySize = roles.Length;
             for (var i = 0; i < roles.Length; i++)
             {
                 var item = list.GetArrayElementAtIndex(i);
                 item.FindPropertyRelative("role").intValue = (int)roles[i];
-                item.FindPropertyRelative("sprite").objectReferenceValue = LoadSprite(PortraitPath(roles[i]));
+                var path = paintSquad ? PortraitPath(roles[i]) : CatgirlFrostweaverIconPath;
+                item.FindPropertyRelative("sprite").objectReferenceValue = LoadSprite(path);
             }
         }
 
