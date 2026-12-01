@@ -163,7 +163,7 @@ namespace Team5.Rebuild.Presentation
         private void LateUpdate()
         {
             if(sim==null || effects==null)return;
-            if(sim.Outcome!=BattleOutcome.Running){ClearMarks();return;}
+            if(sim.IsClosed || sim.Outcome!=BattleOutcome.Running){ClearMarks();return;}
             var now=sim.ElapsedTime;
             active.Clear();
             foreach(var tower in sim.Towers)

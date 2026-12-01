@@ -51,9 +51,11 @@ namespace Team5.Rebuild.Presentation.LegacyUI
 
         public void Rebind(BattleSimulation next)
         {
+            if (bound != null) bound.UnitRetired -= OnRetired;
             ReleaseAll();
             if (shatter != null) shatter.Clear();
             bound = next;
+            if (bound != null) bound.UnitRetired += OnRetired;
             presentation = null;
             if (session == null) return;
             foreach (var candidate in FindObjectsByType<BattlePresentation>(FindObjectsSortMode.None))
@@ -64,13 +66,21 @@ namespace Team5.Rebuild.Presentation.LegacyUI
                 }
         }
 
+        private void OnRetired(UnitEndedEvent value)
+        {
+            if (!rigs.TryGetValue(value.UnitId, out var rig)) return;
+            rigs.Remove(value.UnitId);
+            rig.Release();
+            spare.Add(rig);
+        }
+
         private void LateUpdate()
         {
             if (session == null || shatter == null) return;
             var simulation = session.Simulation;
             if (simulation != bound) Rebind(simulation);
             shatter.Tick(Time.deltaTime);
-            if (simulation == null || simulation.Outcome != BattleOutcome.Running)
+            if (simulation == null || simulation.IsClosed || simulation.Outcome != BattleOutcome.Running)
             {
                 ReleaseAll();
                 return;
@@ -136,6 +146,7 @@ namespace Team5.Rebuild.Presentation.LegacyUI
 
         private void OnDisable()
         {
+            if (bound != null) bound.UnitRetired -= OnRetired;
             ReleaseAll();
             if (shatter != null) shatter.Clear();
             bound = null;
@@ -144,6 +155,7 @@ namespace Team5.Rebuild.Presentation.LegacyUI
 
         private void ClearResources()
         {
+            if (bound != null) bound.UnitRetired -= OnRetired;
             ReleaseAll();
             spare.Clear();
             if (shatter != null) shatter.Clear();

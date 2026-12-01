@@ -60,6 +60,7 @@ namespace Team5.Rebuild.Tests
             typeof(BattleSimulation).GetMethod("End", BindingFlags.NonPublic | BindingFlags.Instance)
                 .Invoke(sim, new object[] { BattleOutcome.Victory });
             Assert.That(backup.IsRetired, Is.True);
+            Assert.That(sim.Units.Any(u => u.IsCaptainReinforcement), Is.False);
             Assert.That(presentation.TryGetView(backup.Id, out _), Is.False);
             Assert.That(oldView.gameObject.activeSelf, Is.False);
             yield return WaitForScene(BattleSceneFlow.SettlementScene);
@@ -87,10 +88,42 @@ namespace Team5.Rebuild.Tests
             session.StartBattle();
             Assert.That(sim.IsClosed, Is.True);
             Assert.That(backup.IsRetired, Is.True);
+            Assert.That(sim.Units.Any(u => u.IsCaptainReinforcement), Is.False);
             Assert.That(retryView.gameObject.activeSelf, Is.False);
             session.Simulation.Step(.02f);
             Assert.That(session.Simulation.Units.Any(u => u.IsCaptainReinforcement), Is.False);
             Assert.That(presentation.ViewCount, Is.EqualTo(1));
+            yield return null;
+            Assert.That(retryView == null, Is.True);
+            Assert.That(presentation.GetComponentsInChildren<UnitView>(true).Length, Is.EqualTo(1));
+
+            // Reproduce four deployed cards entering the real third campaign wave.
+            typeof(BattleSimulation).GetMethod("End", BindingFlags.NonPublic | BindingFlags.Instance)
+                .Invoke(session.Simulation, new object[] { BattleOutcome.Victory });
+            yield return WaitForScene(BattleSceneFlow.SettlementScene);
+            BattleSceneFlow.ContinueToUpgrade();
+            yield return WaitForScene(BattleSceneFlow.UpgradeScene);
+            prep = Object.FindFirstObjectByType<LegacyUpgradeScene>().Preparation;
+            foreach (var role in new[] { UnitRole.Attack, UnitRole.Tank, UnitRole.Heal })
+                Assert.That(prep.TryAddRewardMember(role), Is.True);
+            Assert.That(prep.TryAssign(prep.Members.Last(m => m.Unit.Role == UnitRole.Attack).MemberId, 3), Is.True);
+            Assert.That(prep.TryAssign(prep.Members.Last(m => m.Unit.Role == UnitRole.Tank).MemberId, 5), Is.True);
+            Assert.That(prep.TryAssign(prep.Members.Last(m => m.Unit.Role == UnitRole.Heal).MemberId, 7), Is.True);
+            var expectedIds = prep.CaptureDeployment().Select(m => m.MemberId).ToArray();
+            Assert.That(expectedIds.Length, Is.EqualTo(4));
+            BattleSceneFlow.StartPreparedBattle(prep);
+            yield return WaitForScene(BattleSceneFlow.LevelThreeScene);
+            session = Object.FindFirstObjectByType<BattleSession>();
+            session.enabled = false;
+            sim = session.Simulation;
+            sim.SetPaused(false);
+            if (sim.SpawnedCount == 0) sim.Step(.02f);
+            presentation = Object.FindFirstObjectByType<BattlePresentation>();
+            Assert.That(sim.Units.Select(u => u.Id), Is.EquivalentTo(expectedIds));
+            Assert.That(sim.SpawnedCount, Is.EqualTo(4));
+            Assert.That(sim.Units.Count(u => u.Role == UnitRole.Attack), Is.EqualTo(1));
+            Assert.That(sim.Units.Any(u => u.IsBattleOnly), Is.False);
+            Assert.That(presentation.ViewCount, Is.EqualTo(4));
         }
 
         [UnityTest]

@@ -36,7 +36,7 @@ namespace Team5.Rebuild.Presentation.LegacyUI
         private BattlePresentation presentation;
         public void Bind(BattleSession owner, BattleSimulation next)
         {
-            if (simulation != null) { simulation.UnitDamaged -= OnDamaged; simulation.UnitHealed -= OnHealed; }
+            if (simulation != null) { simulation.UnitDamaged -= OnDamaged; simulation.UnitHealed -= OnHealed; simulation.UnitRetired -= OnRetired; }
             foreach (Transform child in transform) { child.gameObject.SetActive(false); Destroy(child.gameObject); }
             unitBars.Clear(); towerBars.Clear(); damaged.Clear(); pulseUntil.Clear(); pulsePercent.Clear();
             healing.Clear();
@@ -45,7 +45,18 @@ namespace Team5.Rebuild.Presentation.LegacyUI
             presentation = null;
             foreach (var view in Object.FindObjectsByType<BattlePresentation>(FindObjectsSortMode.None))
                 if (view.Session == owner) { presentation = view; break; }
-            if (simulation != null) { simulation.UnitDamaged += OnDamaged; simulation.UnitHealed += OnHealed; }
+            if (simulation != null) { simulation.UnitDamaged += OnDamaged; simulation.UnitHealed += OnHealed; simulation.UnitRetired += OnRetired; }
+        }
+        private void OnRetired(UnitEndedEvent value)
+        {
+            var id = value.UnitId;
+            if (unitBars.TryGetValue(id, out var bar))
+            {
+                unitBars.Remove(id);
+                bar.Root.gameObject.SetActive(false);
+                Destroy(bar.Root.gameObject);
+            }
+            damaged.Remove(id); healing.Remove(id); pulseUntil.Remove(id); pulsePercent.Remove(id);
         }
         private void OnDamaged(DamageEvent value)
         {
@@ -96,12 +107,6 @@ namespace Team5.Rebuild.Presentation.LegacyUI
             lastSimTime = now;
             foreach (var unit in simulation.Units)
             {
-                if (unit.IsRetired)
-                {
-                    if (unitBars.TryGetValue(unit.Id, out var retiredBar)) retiredBar.Root.gameObject.SetActive(false);
-                    healing.Remove(unit.Id); pulseUntil.Remove(unit.Id); pulsePercent.Remove(unit.Id);
-                    continue;
-                }
                 if (!unitBars.TryGetValue(unit.Id, out var bar))
                 { bar = Create("Unit HP " + unit.Id, 16, 2.7f, 0.5f); unitBars.Add(unit.Id, bar); }
                 var position = unit.Position + Vector3.up * 0.9f;
@@ -303,6 +308,6 @@ namespace Team5.Rebuild.Presentation.LegacyUI
             bar.Fill.rectTransform.sizeDelta = new Vector2((bar.Width - bar.Inset * 2) * fraction, bar.Height - bar.Inset * 2);
             bar.Fill.color = Color.Lerp(emptyColor, fullColor, fraction);
         }
-        private void OnDisable() { if (simulation != null) { simulation.UnitDamaged -= OnDamaged; simulation.UnitHealed -= OnHealed; } }
+        private void OnDisable() { if (simulation != null) { simulation.UnitDamaged -= OnDamaged; simulation.UnitHealed -= OnHealed; simulation.UnitRetired -= OnRetired; } }
     }
 }

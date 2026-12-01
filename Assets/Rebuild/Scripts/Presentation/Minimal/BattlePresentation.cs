@@ -166,6 +166,7 @@ namespace Team5.Rebuild.Presentation
             simulation.UnitSpawned += OnSpawned;
             simulation.UnitMoved += OnMoved;
             simulation.UnitDied += OnUnitEnded;
+            simulation.UnitRetired += OnUnitRetired;
             simulation.UnitReachedGoal += OnUnitEnded;
             simulation.FormationChanged += OnFormationChanged;
             foreach (var unit in simulation.Units) if (unit.IsPresentOnBattlefield) CreateView(unit);
@@ -177,9 +178,7 @@ namespace Team5.Rebuild.Presentation
             foreach (var range in ranges) if (range != null) range.SetVisible(false);
             if (simulation == null) return;
             // Do not play a death animation for a temporary ally simply expiring.
-            foreach (var unit in simulation.Units)
-                if (unit.IsRetired && views.TryGetValue(unit.Id, out var view))
-                { views.Remove(unit.Id); RemoveView(view); }
+            foreach (var unit in simulation.RetiredUnits) RemoveRetiredView(unit.Id);
             if (inspection != null) inspection.CloseImmediately();
         }
 
@@ -191,6 +190,7 @@ namespace Team5.Rebuild.Presentation
             simulation.UnitSpawned -= OnSpawned;
             simulation.UnitMoved -= OnMoved;
             simulation.UnitDied -= OnUnitEnded;
+            simulation.UnitRetired -= OnUnitRetired;
             simulation.UnitReachedGoal -= OnUnitEnded;
             simulation.FormationChanged -= OnFormationChanged;
             simulation = null;
@@ -218,34 +218,45 @@ namespace Team5.Rebuild.Presentation
                     { prefab = entry.prefab; break; }
             var view = Instantiate(prefab, transform);
             view.name = $"Unit View {unit.Id}";
-            view.Bind(unit);
-            var platform = GetComponent<SquadPlatformView>();
-            if (platform != null && platform.IsPlatformMode) view.SetPlatform(platform);
-            if (session.ContinuousSquadMovement) view.SetFormationDisplaySpacing(session.ContinuousFormationSpacing);
-            var animatedCharacter = view.GetComponent<HaonUnitAnimation>();
-            if (animatedCharacter != null) animatedCharacter.Bind(view, session);
-            var spriteCharacter = view.GetComponent<FWUnitVisual>();
-            if (spriteCharacter != null)
-            {
-                spriteCharacter.Bind(view, session);
-                // Keep the full rig and animations; slightly reduce the large billboard
-                // in campaign formations without altering hitboxes or other character sets.
-                if (session.UsesTacticalRoad) spriteCharacter.ApplyCampaignVisualScale(session.ContinuousFormationSpacing);
-            }
-            var paintSquad = view.GetComponent<PaintSquadUnitAnimation>();
-            if (paintSquad != null) paintSquad.Bind(view, session);
-            if (showUnitLevels && levelBadgeLayer == null)
-            {
-                var host = new GameObject("Unit Level Badges", typeof(RectTransform));
-                host.transform.SetParent(transform, false);
-                var canvas = LegacyUI.LegacyUiKit.CreateCanvas(host, 5, new Vector2(1280, 720), 0.5f);
-                // Informational labels must never intercept battlefield clicks or drags.
-                var raycaster = host.GetComponent<UnityEngine.UI.GraphicRaycaster>();
-                raycaster.enabled = false;
-                levelBadgeLayer = (RectTransform)canvas.transform;
-            }
-            if (showUnitLevels) view.CreateLevelBadge(levelBadgeLayer);
+            // Track the instance before any character-specific binding can throw.
+            // A partially initialized Catgirl/Paint Squad model must never become an orphan.
             views.Add(unit.Id, view);
+            try
+            {
+                view.Bind(unit);
+                var platform = GetComponent<SquadPlatformView>();
+                if (platform != null && platform.IsPlatformMode) view.SetPlatform(platform);
+                if (session.ContinuousSquadMovement) view.SetFormationDisplaySpacing(session.ContinuousFormationSpacing);
+                var animatedCharacter = view.GetComponent<HaonUnitAnimation>();
+                if (animatedCharacter != null) animatedCharacter.Bind(view, session);
+                var spriteCharacter = view.GetComponent<FWUnitVisual>();
+                if (spriteCharacter != null)
+                {
+                    spriteCharacter.Bind(view, session);
+                    // Keep the full rig and animations; slightly reduce the large billboard
+                    // in campaign formations without altering hitboxes or other character sets.
+                    if (session.UsesTacticalRoad) spriteCharacter.ApplyCampaignVisualScale(session.ContinuousFormationSpacing);
+                }
+                var paintSquad = view.GetComponent<PaintSquadUnitAnimation>();
+                if (paintSquad != null) paintSquad.Bind(view, session);
+                if (showUnitLevels && levelBadgeLayer == null)
+                {
+                    var host = new GameObject("Unit Level Badges", typeof(RectTransform));
+                    host.transform.SetParent(transform, false);
+                    var canvas = LegacyUI.LegacyUiKit.CreateCanvas(host, 5, new Vector2(1280, 720), 0.5f);
+                    // Informational labels must never intercept battlefield clicks or drags.
+                    var raycaster = host.GetComponent<UnityEngine.UI.GraphicRaycaster>();
+                    raycaster.enabled = false;
+                    levelBadgeLayer = (RectTransform)canvas.transform;
+                }
+                if (showUnitLevels) view.CreateLevelBadge(levelBadgeLayer);
+            }
+            catch
+            {
+                views.Remove(unit.Id);
+                RemoveView(view);
+                throw;
+            }
         }
 
         private void OnMoved(UnitMovedEvent value)
@@ -257,6 +268,29 @@ namespace Team5.Rebuild.Presentation
         {
             if (session.ContinuousSquadMovement) return;
             foreach (var view in views.Values) view.SnapToState();
+        }
+
+        private void OnUnitRetired(UnitEndedEvent value) => RemoveRetiredView(value.UnitId);
+
+        private void RemoveRetiredView(int id)
+        {
+            if (views.TryGetValue(id, out var view))
+            {
+                views.Remove(id);
+                RemoveView(view);
+            }
+            // Also remove an already-detached Paint Squad death animation, if present.
+            for (var i = transform.childCount - 1; i >= 0; i--)
+            {
+                var child = transform.GetChild(i);
+                var orphan = child.GetComponent<UnitView>();
+                var isBackupView = orphan != null && orphan.State != null && orphan.State.Id == id && orphan.State.IsCaptainReinforcement;
+                if (child.name != $"PaintSquad Fallen {id}" && !isBackupView) continue;
+                if (orphan != null && orphan == view) continue; // already scheduled above
+                child.gameObject.SetActive(false);
+                Destroy(child.gameObject);
+            }
+            if (inspection != null) inspection.CloseImmediately();
         }
 
         private void OnUnitEnded(UnitEndedEvent value)
@@ -287,7 +321,9 @@ namespace Team5.Rebuild.Presentation
             for (var i = transform.childCount - 1; i >= 0; i--)
             {
                 var child = transform.GetChild(i);
-                if (!child.name.StartsWith("PaintSquad Fallen", System.StringComparison.Ordinal)) continue;
+                var orphan = child.GetComponent<UnitView>();
+                var isRuntimeView = orphan != null && child.name.StartsWith("Unit View ", System.StringComparison.Ordinal);
+                if (!child.name.StartsWith("PaintSquad Fallen", System.StringComparison.Ordinal) && !isRuntimeView) continue;
                 child.gameObject.SetActive(false);
                 Destroy(child.gameObject);
             }

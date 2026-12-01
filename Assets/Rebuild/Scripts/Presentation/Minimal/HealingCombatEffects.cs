@@ -141,7 +141,7 @@ namespace Team5.Rebuild.Presentation
         private void LateUpdate()
         {
             if (sim == null || root == null) return;
-            if (sim.Outcome != BattleOutcome.Running)
+            if (sim.IsClosed || sim.Outcome != BattleOutcome.Running)
             {
                 foreach (var p in pool) Sleep(p);
                 return;

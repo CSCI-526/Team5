@@ -75,18 +75,9 @@ namespace Team5.Rebuild.Simulation
             _ => (15, 42, 28, 15)
         };
 
-        // Deployment capacity stays six cards; battlefield unit output depends on role.
-        // The first unit uses the deployed slot; extra units fill available slots.
-        public static int StartingSummonCount(UnitRole role) => role switch
-        {
-            UnitRole.Attack => 2,
-            UnitRole.Vanguard => 2,
-            UnitRole.Sniper => 1,
-            UnitRole.Tank => 1,
-            UnitRole.Heal => 1,
-            UnitRole.Demolisher => 1,
-            _ => 1
-        };
+        // Every deployed card represents exactly one starting soldier. Only a successful
+        // Captain skill may add a temporary reinforcement during the battle.
+        public static int StartingSummonCount(UnitRole role) => 1;
 
         public static bool IsLegendaryRole(UnitRole role) => role == UnitRole.Captain ||
             role == UnitRole.Frostweaver || role == UnitRole.Warcaller || role == UnitRole.Aegis;

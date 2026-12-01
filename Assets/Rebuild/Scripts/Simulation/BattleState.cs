@@ -12,7 +12,7 @@ namespace Team5.Rebuild.Simulation
         public bool IsBattleOnly { get; internal set; }
         public bool IsCaptainReinforcement { get; internal set; }
         public bool IsRetired { get; internal set; }
-        public bool IsPresentOnBattlefield => IsAlive && !IsRetired;
+        public bool IsPresentOnBattlefield => IsAlive;
         public UnitDefinition Definition { get; }
         public UnitRole Role => Definition.Role;
         public int SlotId => FormationSlot.y * 3 + FormationSlot.x;
@@ -44,7 +44,7 @@ namespace Team5.Rebuild.Simulation
         public float RouteProgress { get; internal set; }
         public int NextWaypoint { get; internal set; } = 1;
         public UnitLifeState LifeState { get; internal set; } = UnitLifeState.Alive;
-        public bool IsAlive => LifeState == UnitLifeState.Alive;
+        public bool IsAlive => LifeState == UnitLifeState.Alive && !IsRetired;
         internal UnitState(int id, UnitDefinition definition, Vector3 position, int squadId = 1,
             Vector2Int formationSlot = default, Vector3 formationOffset = default)
         {

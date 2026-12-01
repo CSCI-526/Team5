@@ -104,7 +104,7 @@ namespace Team5.Rebuild.Simulation
                 return copy;
             }
             // Spawned reinforcements must fit a free formation slot at the CURRENT squad anchor.
-            // This is checked before TrySpawnExtra creates a UnitState, so failed calls are harmless.
+            // This is checked before TrySpawnCaptainBackup creates a UnitState, so failed calls are harmless.
             public bool CanSpawnInSlot(int slot, Vector3 near)
             {
                 var position = Reference + SquadCombatRules.Offset(slot) * Spacing;
@@ -116,6 +116,12 @@ namespace Team5.Rebuild.Simulation
                 if (Vector3.Distance(near, position) > Spacing * 3f + .01f || !Segment(near, position, Radius)) return false;
                 return Compact || sim.units.All(u => !u.IsAlive ||
                     Vector3.Distance(u.Position, position) >= AllyClearance(u));
+            }
+
+            public void ForgetRetiredUnit(int id)
+            {
+                travels.Remove(id);
+                previousOffsets.Remove(id);
             }
 
             public bool JoinReinforcement(UnitState unit)

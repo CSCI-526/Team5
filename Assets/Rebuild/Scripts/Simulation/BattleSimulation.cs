@@ -9,6 +9,7 @@ namespace Team5.Rebuild.Simulation
     {
         private readonly BattleDefinition definition;
         private readonly List<UnitState> units = new List<UnitState>();
+        private readonly List<UnitState> retiredUnits = new List<UnitState>();
         private readonly List<TowerState> towers = new List<TowerState>();
         private readonly List<ProjectileState> projectiles = new List<ProjectileState>();
         private readonly HashSet<int> spawnedMembers = new HashSet<int>();
@@ -36,8 +37,22 @@ namespace Team5.Rebuild.Simulation
         }
         private void RetireCaptainReinforcements()
         {
-            foreach (var unit in units)
-                if (unit.IsCaptainReinforcement) unit.IsRetired = true;
+            // Remove temporary allies from the actual simulation list, not just the renderer.
+            // Keep their final combat state in a separate, read-only analytics archive.
+            var expired = units.FindAll(unit => unit.IsCaptainReinforcement);
+            if (expired.Count == 0) return;
+            foreach (var unit in expired)
+            {
+                unit.IsRetired = true;
+                retiredUnits.Add(unit);
+                continuous?.ForgetRetiredUnit(unit.Id);
+                projectiles.RemoveAll(shot => shot.TargetKind == ProjectileTargetKind.Tower && shot.SourceId == unit.Id);
+                foreach (var tower in towers)
+                    if (tower.TargetId == unit.Id) tower.TargetId = null;
+            }
+            units.RemoveAll(unit => unit.IsCaptainReinforcement);
+            // Publish only after the entire removal is committed. No death/reward events.
+            foreach (var unit in expired) UnitRetired?.Invoke(new UnitEndedEvent(unit));
         }
         public void EnableCaptainTraining()
         {
@@ -124,6 +139,8 @@ namespace Team5.Rebuild.Simulation
         }
 
         public ReadOnlyCollection<UnitState> Units { get; }
+        // Historical backup records only. Gameplay must never enumerate this collection.
+        public ReadOnlyCollection<UnitState> RetiredUnits { get; }
         public ReadOnlyCollection<TowerState> Towers { get; }
         public ReadOnlyCollection<ProjectileState> Projectiles { get; }
         public BattleOutcome Outcome { get; private set; } = BattleOutcome.Running;
@@ -137,12 +154,21 @@ namespace Team5.Rebuild.Simulation
         public int TowersDestroyedCount { get; private set; }
         public int TowerBountyGoldEarned { get; private set; }
         public int LivesRemaining => Math.Max(0, definition.GoalLives - ReachedGoalCount);
-        public int AliveCount => SpawnedCount - KilledCount - ReachedGoalCount;
+        public int AliveCount
+        {
+            get
+            {
+                var count = 0;
+                foreach (var unit in units) if (unit.IsAlive) count++;
+                return count;
+            }
+        }
         public double ElapsedTime => time;
         public event Action<UnitSpawnedEvent> UnitSpawned;
         public event Action<UnitMovedEvent> UnitMoved;
         public event Action<DamageEvent> UnitDamaged;
         public event Action<UnitEndedEvent> UnitDied;
+        public event Action<UnitEndedEvent> UnitRetired;
         public event Action<UnitEndedEvent> UnitReachedGoal;
         public event Action<TowerAttackEvent> TowerAttacked;
         public event Action<BattleEndedEvent> BattleEnded;
@@ -176,6 +202,7 @@ namespace Team5.Rebuild.Simulation
             copy.towers.Clear();
             foreach (var tower in towers) copy.towers.Add(tower.Copy());
             foreach (var unit in units) copy.units.Add(unit.Copy());
+            foreach (var unit in retiredUnits) copy.retiredUnits.Add(unit.Copy());
             foreach (var shot in projectiles) copy.projectiles.Add(shot.Copy());
             copy.spawnedMembers.UnionWith(spawnedMembers);
             copy.manualRoute = manualRoute == null ? null : new List<Vector3>(manualRoute);
@@ -196,7 +223,8 @@ namespace Team5.Rebuild.Simulation
         {
             this.definition = definition ?? throw new ArgumentNullException(nameof(definition));
             foreach (var tower in definition.Towers) towers.Add(new TowerState(tower));
-            Units = units.AsReadOnly(); Towers = towers.AsReadOnly(); Projectiles = projectiles.AsReadOnly();
+            Units = units.AsReadOnly(); RetiredUnits = retiredUnits.AsReadOnly();
+            Towers = towers.AsReadOnly(); Projectiles = projectiles.AsReadOnly();
             TacticalTraps = tacticalTraps.AsReadOnly();
             extraMemberSequence = definition.Members != null ? 1000000 : definition.UnitCount + 1000000;
             if (definition.WalkableCells == null) return;
@@ -371,7 +399,15 @@ namespace Team5.Rebuild.Simulation
                 foreach (var unit in units)
                 {
                     if (!unit.IsAlive) continue;
-                    if (continuous == null) Move(unit, deltaTime, wallStop);
+                    if (continuous == null)
+                    {
+                        Move(unit, deltaTime, wallStop);
+                        if (Objective == BattleObjective.ReachGoal && unit.LifeState == UnitLifeState.ReachedGoal)
+                        {
+                            End(BattleOutcome.Victory);
+                            return;
+                        }
+                    }
                     else UnitMoved?.Invoke(new UnitMovedEvent(unit));
                     if (Outcome != BattleOutcome.Running) return;
                     if (Objective == BattleObjective.DefendGoal && ReachedGoalCount >= definition.GoalLives) break;
@@ -441,8 +477,7 @@ namespace Team5.Rebuild.Simulation
                     units.Add(unit); SpawnedCount++;
                     if (continuous != null) continuous.Spawn(unit);
                     UnitSpawned?.Invoke(new UnitSpawnedEvent(unit));
-                    for (var extra = 1; extra < SquadCombatRules.StartingSummonCount(member.Unit.Role); extra++)
-                        TrySpawnExtra(member.Unit, unit.Position);
+                    // Exactly one starting body per deployed member ID. No role-based clones.
                 }
                 return;
             }
@@ -479,10 +514,10 @@ namespace Team5.Rebuild.Simulation
             // Use the real spawn/formation pipeline and normal Attack stats, without
             // rolling role or rarity in training. Every tutorial cast is predictable.
             if (captainTraining)
-                return TrySpawnExtra(SquadCombatRules.Create(UnitRole.Attack, UnitRarity.Common, definition.SummonTier), near, captainReinforcement: true);
+                return TrySpawnCaptainBackup(SquadCombatRules.Create(UnitRole.Attack, UnitRarity.Common, definition.SummonTier), near);
             // A geometrically blocked summon must not consume a random roll.
             var randomState = UnityEngine.Random.state;
-            if (TrySpawnExtra(RollCaptainReinforcement(), near, captainReinforcement: true)) return true;
+            if (TrySpawnCaptainBackup(RollCaptainReinforcement(), near)) return true;
             UnityEngine.Random.state = randomState;
             return false;
         }
@@ -513,8 +548,9 @@ namespace Team5.Rebuild.Simulation
             return candidate;
         }
 
-        private bool TrySpawnExtra(UnitDefinition definition, Vector3 near, bool captainReinforcement = false)
+        private bool TrySpawnCaptainBackup(UnitDefinition definition, Vector3 near)
         {
+            if (IsClosed || Outcome != BattleOutcome.Running) return false;
             if (units.FindAll(u => u.IsAlive).Count >= LegendarySkillRules.CaptainBattlefieldCapacity) return false;
             var reserved = new HashSet<int>();
             if (this.definition.Members != null)
@@ -533,7 +569,7 @@ namespace Team5.Rebuild.Simulation
                 if (continuous == null && !CanStand(position)) continue;
                 var unit = new UnitState(NextExtraMemberId(), definition, position, 1,
                     SquadCombatRules.Slot(slot), offset)
-                { IsBattleOnly = true, IsCaptainReinforcement = captainReinforcement };
+                { IsBattleOnly = true, IsCaptainReinforcement = true };
                 unit.RouteProgress = progress;
                 unit.NextWaypoint = leader != null ? leader.NextWaypoint : NextWaypoint(progress);
                 units.Add(unit);
@@ -598,7 +634,7 @@ namespace Team5.Rebuild.Simulation
 
         public void ForceTimeLimitDefeat()
         {
-            if (!stepping && Outcome == BattleOutcome.Running) End(BattleOutcome.Defeat);
+            if (!stepping && !IsClosed && Outcome == BattleOutcome.Running) End(BattleOutcome.Defeat);
         }
 
         private void CheckContinuousGoal(float deltaTime, bool wasCapturing)
@@ -700,9 +736,8 @@ namespace Team5.Rebuild.Simulation
             UnitMoved?.Invoke(new UnitMovedEvent(unit));
             if (unit.NextWaypoint < Waypoints.Count || ManualMovement) return;
             unit.LifeState = UnitLifeState.ReachedGoal; ReachedGoalCount++;
-            if (Objective == BattleObjective.ReachGoal) Outcome = BattleOutcome.Victory;
             UnitReachedGoal?.Invoke(new UnitEndedEvent(unit));
-            if (Objective == BattleObjective.ReachGoal) BattleEnded?.Invoke(new BattleEndedEvent(Outcome, KilledCount, ReachedGoalCount));
+            // Step routes every victory through End, including the legacy automatic route.
         }
 
         private void Attack(TowerState tower, float deltaTime)

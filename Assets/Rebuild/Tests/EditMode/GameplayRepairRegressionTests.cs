@@ -248,7 +248,9 @@ namespace Team5.Rebuild.Tests
                 Assert.That(sim.RequestMovement(new MovementRequest(At(8))), Is.True);
                 for (var i = 0; i < 2000 && sim.Outcome == BattleOutcome.Running; i++) sim.Step(.02f);
                 Assert.That(sim.Outcome, Is.EqualTo(BattleOutcome.Victory));
-                Assert.That(backup.All(u => u.IsRetired && !u.IsPresentOnBattlefield), Is.True);
+                Assert.That(backup.All(u => u.IsRetired && !u.IsAlive && !u.IsPresentOnBattlefield), Is.True);
+                Assert.That(sim.Units.Any(u => u.IsCaptainReinforcement), Is.False);
+                Assert.That(sim.RetiredUnits.Count, Is.EqualTo(2));
                 Assert.That(sim.KilledCount, Is.Zero, "expiration is not a death");
                 Assert.That(sim.SpawnedCount, Is.EqualTo(3), "preserve final analytics");
                 Assert.That(sim.GetMemberAtSlot(backup[0].SlotId), Is.Null);
@@ -279,6 +281,8 @@ namespace Team5.Rebuild.Tests
                 var restored = sim.CaptureCheckpoint().Restore();
                 sim.CloseForReplacement();
                 Assert.That(backup.IsRetired, Is.True);
+                Assert.That(sim.Units.Any(u => u.IsCaptainReinforcement), Is.False);
+                Assert.That(sim.AliveCount, Is.EqualTo(1));
                 var time = sim.ElapsedTime; sim.Step(1f);
                 Assert.That(sim.ElapsedTime, Is.EqualTo(time));
                 Assert.That(sim.RequestMovement(new MovementRequest(At(4))), Is.False);
@@ -286,6 +290,125 @@ namespace Team5.Rebuild.Tests
                 for (var i = 0; i < 60; i++) restored.Step(.02f);
                 Assert.That(restored.Units.Select(u => u.Id).Distinct().Count(), Is.EqualTo(3));
                 Assert.That(restored.Units.Single(u => u.Id == 1000001).IsBattleOnly, Is.False);
+            }
+            finally { UnityEngine.Random.state = random; }
+        }
+
+        [TestCase(false)] [TestCase(true)]
+        public void BackupRetirementIsPhysicalAndIdempotentOnDefeatOrReplacement(bool defeat)
+        {
+            var random = UnityEngine.Random.state;
+            try
+            {
+                var sim = new BattleSimulation(new BattleDefinition(new[] { At(0), At(20) },
+                    Array.Empty<TowerDefinition>(), new[] { Captain(), new MemberSpawnDefinition(2, 8,
+                        SquadCombatRules.Create(UnitRole.Attack)) }));
+                sim.EnableContinuousMovement(.86f, .18f, false, true); sim.Step(.02f);
+                Assert.That(sim.Units.Count(u => u.IsBattleOnly), Is.Zero);
+                Assert.That(sim.TryUseLegendarySkill(1, At(0)), Is.True);
+                var backup = sim.Units.Single(u => u.IsCaptainReinforcement);
+                var retired = new List<int>();
+                sim.UnitRetired += e => { retired.Add(e.UnitId); Assert.That(sim.Units.Any(u => u.IsCaptainReinforcement), Is.False); };
+                if (defeat) sim.ForceTimeLimitDefeat(); else sim.CloseForReplacement();
+                sim.CloseForReplacement();
+                Assert.That(retired, Is.EqualTo(new[] { backup.Id }));
+                Assert.That(sim.RetiredUnits.Single(), Is.SameAs(backup));
+                Assert.That(sim.Units.Count, Is.EqualTo(2), "Only the two owned soldiers remain.");
+                Assert.That(sim.AliveCount, Is.EqualTo(2));
+                Assert.That(sim.KilledCount, Is.Zero);
+                Assert.That(sim.SpawnedCount, Is.EqualTo(3));
+                Assert.That(sim.TryUseLegendarySkill(1, At(0)), Is.False);
+            }
+            finally { UnityEngine.Random.state = random; }
+        }
+
+        [TestCase(false)] [TestCase(true)]
+        public void FourOwnedCardsStartAllThreeWavesWithExactlyFourSoldiers(bool continuousMovement)
+        {
+            var random = UnityEngine.Random.state;
+            try
+            {
+                var owned = new[] { Captain(),
+                    new MemberSpawnDefinition(2, 3, SquadCombatRules.Create(UnitRole.Attack)),
+                    new MemberSpawnDefinition(3, 5, SquadCombatRules.Create(UnitRole.Tank)),
+                    new MemberSpawnDefinition(4, 7, SquadCombatRules.Create(UnitRole.Heal)) };
+                var prep = new SquadPreparation(owned);
+                foreach (var member in owned) Assert.That(prep.TryAssign(member.MemberId, member.SlotId), Is.True);
+                for (var wave = 1; wave <= 3; wave++)
+                {
+                    var sim = new BattleSimulation(new BattleDefinition(new[] { At(0), At(20) },
+                        Array.Empty<TowerDefinition>(), prep.CaptureDeployment()));
+                    if (continuousMovement) sim.EnableContinuousMovement(.86f, .18f, false, true);
+                    sim.Step(.02f);
+                    Assert.That(sim.SpawnedCount, Is.EqualTo(4), "Wave " + wave);
+                    Assert.That(sim.AliveCount, Is.EqualTo(4));
+                    Assert.That(sim.Units.Select(u => u.Id), Is.EquivalentTo(owned.Select(m => m.MemberId)));
+                    Assert.That(sim.Units.Count(u => u.Role == UnitRole.Attack), Is.EqualTo(1));
+                    Assert.That(sim.Units.Any(u => u.IsBattleOnly), Is.False);
+                    if (wave < 3)
+                    {
+                        Assert.That(sim.TryUseLegendarySkill(1, At(0)), Is.True);
+                        Assert.That(sim.AliveCount, Is.EqualTo(5));
+                        Assert.That(sim.Units.Count(u => u.IsCaptainReinforcement), Is.EqualTo(1));
+                        sim.CloseForReplacement();
+                        Assert.That(sim.Units.Count, Is.EqualTo(4));
+                        Assert.That(sim.RetiredUnits.Count, Is.EqualTo(1));
+                        Assert.That(prep.CaptureDeployment().Count, Is.EqualTo(4));
+                    }
+                }
+            }
+            finally { UnityEngine.Random.state = random; }
+        }
+
+        [Test]
+        public void DeadBackupAndLivingBackupAreBothRemovedWithoutExtraDeathEvents()
+        {
+            var random = UnityEngine.Random.state;
+            try
+            {
+                var sim = new BattleSimulation(new BattleDefinition(new[] { At(0), At(20) },
+                    Array.Empty<TowerDefinition>(), new[] { Captain() }));
+                sim.EnableContinuousMovement(.86f, .18f, false, true); sim.Step(.02f);
+                Assert.That(sim.TryUseLegendarySkill(1, At(0)), Is.True);
+                var first = sim.Units.Single(u => u.IsCaptainReinforcement);
+                var deaths = 0; sim.UnitDied += e => deaths++;
+                Assert.That(sim.TryApplyEnvironmentalDamage(first.Position, .1f, 100000f), Is.True);
+                Assert.That(first.LifeState, Is.EqualTo(UnitLifeState.Dead));
+                for (var i = 0; i < 200; i++) sim.Step(.1f);
+                Assert.That(sim.TryUseLegendarySkill(1, At(0)), Is.True);
+                Assert.That(sim.Units.Count(u => u.IsCaptainReinforcement), Is.EqualTo(2));
+                sim.ForceTimeLimitDefeat();
+                Assert.That(sim.Units.Count, Is.EqualTo(1));
+                Assert.That(sim.RetiredUnits.Count, Is.EqualTo(2));
+                Assert.That(sim.RetiredUnits.Count(u => u.LifeState == UnitLifeState.Dead), Is.EqualTo(1));
+                Assert.That(sim.KilledCount, Is.EqualTo(1));
+                Assert.That(deaths, Is.EqualTo(1));
+            }
+            finally { UnityEngine.Random.state = random; }
+        }
+
+        [Test]
+        public void AutomaticRouteVictoryAlsoRemovesCaptainBackupsBeforeBattleEnded()
+        {
+            var random = UnityEngine.Random.state;
+            try
+            {
+                var sim = new BattleSimulation(new BattleDefinition(new[] { At(0), At(20) },
+                    Array.Empty<TowerDefinition>(), new[] { Captain() }));
+                sim.Step(.02f);
+                Assert.That(sim.TryUseLegendarySkill(1, At(0)), Is.True);
+                var backup = sim.Units.Single(u => u.IsCaptainReinforcement);
+                var ended = 0;
+                sim.BattleEnded += e =>
+                {
+                    ended++;
+                    Assert.That(sim.Units.Any(u => u.IsCaptainReinforcement), Is.False);
+                    Assert.That(backup.IsRetired, Is.True);
+                };
+                for (var i = 0; i < 3000 && sim.Outcome == BattleOutcome.Running; i++) sim.Step(.02f);
+                Assert.That(sim.Outcome, Is.EqualTo(BattleOutcome.Victory));
+                Assert.That(ended, Is.EqualTo(1));
+                Assert.That(sim.RetiredUnits.Single(), Is.SameAs(backup));
             }
             finally { UnityEngine.Random.state = random; }
         }

@@ -17,20 +17,21 @@ namespace Team5.Rebuild.Tests
         }
 
         [Test]
-        public void SixDeploymentCardsCanFieldMoreSoldiersDependingOnRole()
+        public void EachDeploymentCardSpawnsExactlyOneSoldier()
         {
             Assert.That(SquadPreparation.MaxDeployed, Is.EqualTo(6));
             Assert.That(SquadCombatRules.StartingSummonCount(UnitRole.Sniper), Is.EqualTo(1));
-            Assert.That(SquadCombatRules.StartingSummonCount(UnitRole.Vanguard), Is.EqualTo(2));
+            foreach (UnitRole role in Enum.GetValues(typeof(UnitRole)))
+                Assert.That(SquadCombatRules.StartingSummonCount(role), Is.EqualTo(1));
             var sim = new BattleSimulation(Definition(
                 new MemberSpawnDefinition(1, 4, SquadCombatRules.Create(UnitRole.Captain)),
                 new MemberSpawnDefinition(2, 5, SquadCombatRules.Create(UnitRole.Vanguard)),
                 new MemberSpawnDefinition(3, 3, SquadCombatRules.Create(UnitRole.Sniper))));
             sim.Step(.01f);
-            Assert.That(sim.SpawnedCount, Is.EqualTo(4));
+            Assert.That(sim.SpawnedCount, Is.EqualTo(3));
             Assert.That(sim.PendingSpawnCount, Is.Zero);
-            Assert.That(sim.Units.Count(u => u.Role == UnitRole.Vanguard), Is.EqualTo(2));
-            Assert.That(sim.Units.Where(u => u.IsAlive).Select(u => u.SlotId).Distinct().Count(), Is.EqualTo(4));
+            Assert.That(sim.Units.Count(u => u.Role == UnitRole.Vanguard), Is.EqualTo(1));
+            Assert.That(sim.Units.Where(u => u.IsAlive).Select(u => u.SlotId).Distinct().Count(), Is.EqualTo(3));
             Assert.That(sim.TryApplyFormation(Enumerable.Range(0, 9).ToArray()), Is.False);
         }
 
@@ -59,19 +60,22 @@ namespace Team5.Rebuild.Tests
         [Test]
         public void CaptainStrikesTowerWhenBattlefieldIsFull()
         {
-            var six = new[]
+            var full = new[]
             {
                 new MemberSpawnDefinition(1, 4, SquadCombatRules.Create(UnitRole.Captain)),
                 new MemberSpawnDefinition(2, 0, SquadCombatRules.Create(UnitRole.Attack)),
                 new MemberSpawnDefinition(3, 1, SquadCombatRules.Create(UnitRole.Attack)),
                 new MemberSpawnDefinition(4, 2, SquadCombatRules.Create(UnitRole.Attack)),
                 new MemberSpawnDefinition(5, 3, SquadCombatRules.Create(UnitRole.Vanguard)),
-                new MemberSpawnDefinition(6, 5, SquadCombatRules.Create(UnitRole.Vanguard))
+                new MemberSpawnDefinition(6, 5, SquadCombatRules.Create(UnitRole.Vanguard)),
+                new MemberSpawnDefinition(7, 6, SquadCombatRules.Create(UnitRole.Tank)),
+                new MemberSpawnDefinition(8, 7, SquadCombatRules.Create(UnitRole.Tank)),
+                new MemberSpawnDefinition(9, 8, SquadCombatRules.Create(UnitRole.Tank))
             };
             var sim = new BattleSimulation(new BattleDefinition(
                 new[] { new Vector3(0, .25f, 0), new Vector3(30, .25f, 0) },
                 new[] { new TowerDefinition(1, new Vector3(2, .25f, 2), 2.5f, .1f, 5,
-                    TargetRule.Nearest) }, six));
+                    TargetRule.Nearest) }, full));
             sim.Step(.01f);
             Assert.That(sim.AliveCount, Is.EqualTo(9));
             var hp = sim.Towers[0].Hp;

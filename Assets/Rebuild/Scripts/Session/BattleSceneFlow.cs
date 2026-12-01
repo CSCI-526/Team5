@@ -274,7 +274,11 @@ namespace Team5.Rebuild.Session
 
         private IEnumerator ChangeScene(string path)
         {
+            // Capture the outgoing attempt. QueueScene can be called inside BattleEnded,
+            // so defer closing until after the simulation tick has returned.
+            var outgoing = simulation;
             yield return null;
+            outgoing?.CloseForReplacement();
             yield return SceneManager.LoadSceneAsync(path, LoadSceneMode.Single);
             loading = false;
         }

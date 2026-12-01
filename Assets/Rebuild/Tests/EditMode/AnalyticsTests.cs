@@ -28,6 +28,32 @@ namespace Team5.Rebuild.Tests
         public void ClearSink() => GameAnalytics.SetSink(null);
 
         [Test]
+        public void RetiredBackupsRemainInFinalAnalyticsButNotGameplay()
+        {
+            var random = UnityEngine.Random.state;
+            try
+            {
+                var sink = new RecordingSink(); GameAnalytics.SetSink(sink);
+                var simulation = new BattleSimulation(new BattleDefinition(
+                    new[] { Vector3.zero, new Vector3(30, 0, 0) }, Array.Empty<TowerDefinition>(),
+                    new[] { new MemberSpawnDefinition(1, 4, SquadCombatRules.Create(UnitRole.Captain)) }));
+                var tracker = new BattleAnalyticsTracker(simulation, 30f, 1, false);
+                simulation.Step(.02f);
+                Assert.That(simulation.TryUseLegendarySkill(1, Vector3.zero), Is.True);
+                simulation.ForceTimeLimitDefeat();
+                tracker.Finish(0, 2, false);
+                var end = sink.Named("level_end").Single();
+                Assert.That(simulation.Units.Count, Is.EqualTo(1));
+                Assert.That(simulation.RetiredUnits.Count, Is.EqualTo(1));
+                Assert.That(end["spawned"], Is.EqualTo(2));
+                Assert.That(end["survivors"], Is.EqualTo(2));
+                Assert.That(end["killed"], Is.Zero);
+                Assert.That(sink.Named("unit_death"), Is.Empty);
+            }
+            finally { UnityEngine.Random.state = random; }
+        }
+
+        [Test]
         public void JsonEscapesStringsAndKeepsUnicode()
         {
             var json = AnalyticsJson.Object(new[]

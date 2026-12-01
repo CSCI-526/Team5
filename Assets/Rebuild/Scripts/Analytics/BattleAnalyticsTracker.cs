@@ -59,12 +59,12 @@ namespace Team5.Rebuild.Analytics
             get
             {
                 var best = 0f;
-                foreach (var unit in simulation.Units) best = Mathf.Max(best, ProgressPct(unit));
+                foreach (var unit in simulation.Units.Concat(simulation.RetiredUnits)) best = Mathf.Max(best, ProgressPct(unit));
                 return best;
             }
         }
 
-        public int Survivors => simulation.Units.Count(unit => unit.LifeState != UnitLifeState.Dead);
+        public int Survivors => simulation.Units.Concat(simulation.RetiredUnits).Count(unit => unit.LifeState != UnitLifeState.Dead);
 
         public float ProgressPct(UnitState unit)
         {
@@ -85,7 +85,7 @@ namespace Team5.Rebuild.Analytics
             if (IsFinished) return;
             TryStart(true);
             Unsubscribe();
-            var units = simulation.Units;
+            var units = simulation.Units.Concat(simulation.RetiredUnits);
             var maxHp = units.Sum(unit => unit.MaxHp);
             var outcome = simulation.Outcome == BattleOutcome.Running ? "running" : simulation.Outcome.ToString().ToLowerInvariant();
             GameAnalytics.Track("level_end",
@@ -151,7 +151,7 @@ namespace Team5.Rebuild.Analytics
         {
             if (started || (!force && simulation.PendingSpawnCount > 0)) return;
             started = true;
-            var units = simulation.Units;
+            var units = simulation.Units.Concat(simulation.RetiredUnits).ToList();
             GameAnalytics.Track("level_start",
                 ("resumed", Resumed),
                 ("squad_size", units.Count),

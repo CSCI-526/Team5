@@ -340,7 +340,14 @@ namespace Team5.Rebuild.Session
             }
             if (logEvents)
             {
-                Simulation.UnitSpawned += value => Debug.Log($"UnitSpawned #{value.UnitId} at {value.Position}", this);
+                Simulation.UnitSpawned += value =>
+                {
+                    var unit = next.Units.FirstOrDefault(u => u.Id == value.UnitId);
+                    var origin = unit == null ? "unknown" : unit.IsCaptainReinforcement ? "Captain backup" :
+                        unit.IsBattleOnly ? "unexpected battle-only unit" : "deployed member";
+                    Debug.Log($"UnitSpawned #{value.UnitId} at {value.Position} ({origin}; level {displayedLevelNumber})", this);
+                };
+                Simulation.UnitRetired += value => Debug.Log($"Captain backup retired #{value.UnitId}; level {displayedLevelNumber}", this);
                 Simulation.UnitDamaged += value => Debug.Log($"UnitDamaged #{value.UnitId}: -{value.Amount}, HP {value.RemainingHp}", this);
                 Simulation.UnitDied += value => Debug.Log($"UnitDied #{value.UnitId}", this);
                 Simulation.UnitReachedGoal += value => Debug.Log($"UnitReachedGoal #{value.UnitId}", this);

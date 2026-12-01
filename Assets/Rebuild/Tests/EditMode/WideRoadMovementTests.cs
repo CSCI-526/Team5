@@ -14,9 +14,9 @@ namespace Team5.Rebuild.Tests
         {
             var cells = new List<Vector3Int>();
             for (var x = -2; x <= 22; x++) for (var z = -2; z <= 2; z++) cells.Add(new Vector3Int(x, 0, z));
-            // Three Attack cards each spawn two, three Tanks fill the remaining positions.
-            var members = Enumerable.Range(0, 6).Select(i => new MemberSpawnDefinition(i + 1, i,
-                SquadCombatRules.Create(i < 3 ? UnitRole.Attack : UnitRole.Tank))).ToArray();
+            // Explicit nine-body simulation fixture, independent of campaign deployment limits.
+            var members = Enumerable.Range(0, 9).Select(i => new MemberSpawnDefinition(i + 1, i,
+                SquadCombatRules.Create(i < 3 || i >= 6 ? UnitRole.Attack : UnitRole.Tank))).ToArray();
             var sim = new BattleSimulation(new BattleDefinition(new[] { At(0, 0), At(20, 0) }, Array.Empty<TowerDefinition>(), members, cells));
             sim.EnableContinuousMovement(.86f, .18f, false, true, speed);
             if (meteor) sim.AddTacticalTrap(new TacticalTrapDefinition(-10001, TacticalTrapKind.Meteor,

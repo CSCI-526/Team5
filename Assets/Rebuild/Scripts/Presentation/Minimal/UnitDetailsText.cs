@@ -13,6 +13,7 @@ namespace Team5.Rebuild.Presentation
             var text = new StringBuilder();
             text.AppendLine($"Role: {unit.Role.ToString().ToLowerInvariant()} (Lv.{stats.Level} {stats.Rarity})");
             if (unit.IsCaptainReinforcement) text.AppendLine("Captain backup (this battle only)");
+            else if (unit.IsBattleOnly) text.AppendLine("Unexpected temporary unit (not a Captain backup)");
             text.AppendLine(FormattableString.Invariant($"HP: {unit.Hp:0.##} / {unit.MaxHp:0.##}"));
             if (stats.Rarity == UnitRarity.Legendary)
             {
